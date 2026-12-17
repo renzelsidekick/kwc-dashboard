@@ -1,6 +1,9 @@
 // Form fields for members and leads. Dropdown options come from Settings.
 const opts = (list) => list.map((x) => ({ value: x.id, label: x.name }));
-const today = () => new Date().toISOString().slice(0, 10);
+import { localDate } from './utils.js';
+export { daysSince, formatDate } from './utils.js';
+
+const today = () => localDate();
 
 export const memberFields = (s) => [
   { key: 'firstName', label: 'First name', required: true },
@@ -51,9 +54,3 @@ export const blankLead = (s, stageId) => ({
 });
 
 export const fullName = (m) => [m.firstName, m.lastName].filter(Boolean).join(' ');
-
-export const formatDate = (iso) =>
-  iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
-
-export const daysSince = (iso) =>
-  iso ? Math.floor((Date.now() - new Date(`${iso}T00:00:00`).getTime()) / 86400000) : null;

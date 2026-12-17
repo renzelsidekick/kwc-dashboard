@@ -2,12 +2,15 @@ import { useState } from 'react';
 import { useStore, nameOf } from '../store.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import RecordEditor from '../components/RecordEditor.jsx';
+import { ConfirmDialog } from '../components/Modal.jsx';
 import { blankLead, blankMember, formatDate, leadFields, memberFields } from '../fields.js';
+import { formatMoney } from '../utils.js';
 
 export default function Overview() {
-  const { data, saveRecord } = useStore();
+  const { data, saveRecord, deleteRecord } = useStore();
   const { settings: s, members, leads } = data;
   const [editing, setEditing] = useState(null); // { kind: 'lead'|'member', record }
+  const [deleting, setDeleting] = useState(null);
 
   const activeStatusIds = new Set(s.memberStatuses.filter((x) => x.countsAsActive).map((x) => x.id));
   const active = members.filter((m) => activeStatusIds.has(m.statusId));
@@ -18,8 +21,7 @@ export default function Overview() {
   const conversion = won + lost ? Math.round((won / (won + lost)) * 100) : null;
   const priceOf = Object.fromEntries(s.membershipTypes.map((x) => [x.id, Number(x.price) || 0]));
   const revenue = active.reduce((sum, m) => sum + (priceOf[m.membershipTypeId] || 0), 0);
-  const money = (n) =>
-    new Intl.NumberFormat('en-AU', { style: 'currency', currency: s.currency || 'AUD', maximumFractionDigits: 0 }).format(n);
+  const money = (n) => formatMoney(n, s.currency);
 
   const kpis = [
     { label: 'Registered', value: members.length, note: 'members on file' },
@@ -132,11 +134,20 @@ export default function Overview() {
 
       {editing && (
         <RecordEditor
-          title={editing.record.id ? 'Edit' : editing.kind === 'lead' ? 'New lead' : 'New member'}
+          title={editing.record.id ? 'Edit lead' : editing.kind === 'lead' ? 'New lead' : 'New member'}
           fields={editing.kind === 'lead' ? leadFields(s) : memberFields(s)}
           initial={editing.record}
           onSave={(r) => saveRecord(editing.kind === 'lead' ? 'leads' : 'members', r)}
           onClose={() => setEditing(null)}
+          onDelete={editing.record.id ? () => { setDeleting(editing.record); setEditing(null); } : undefined}
+        />
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title="Delete lead?"
+          message={`${deleting.name} will be removed from the pipeline. This can't be undone.`}
+          onConfirm={() => { deleteRecord('leads', deleting.id); setDeleting(null); }}
+          onCancel={() => setDeleting(null)}
         />
       )}
     </>

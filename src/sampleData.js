@@ -1,12 +1,9 @@
 // Sample data used on first load and by Settings → "Reset to sample data".
 // All of it can be edited or deleted inside the app.
 
-const today = new Date();
-const daysAgo = (n) => {
-  const d = new Date(today);
-  d.setDate(d.getDate() - n);
-  return d.toISOString().slice(0, 10);
-};
+import { localDate } from './utils.js';
+
+const daysAgo = (n) => localDate(-n);
 
 export const defaultSettings = {
   studioName: 'KWC Wallan',
