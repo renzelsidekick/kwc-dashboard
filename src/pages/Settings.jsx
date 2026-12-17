@@ -1,0 +1,194 @@
+import { useRef, useState } from 'react';
+import { useStore } from '../store.jsx';
+import { defaultSettings } from '../sampleData.js';
+import PageHeader from '../components/PageHeader.jsx';
+import SettingsList from '../components/SettingsList.jsx';
+import { ConfirmDialog } from '../components/Modal.jsx';
+
+const STAGE_TYPES = [
+  { value: 'open', label: 'In progress' },
+  { value: 'won', label: 'Won (became a member)' },
+  { value: 'lost', label: 'Lost / abandoned' },
+];
+
+const COLOURS = [
+  { key: 'navy', label: 'Primary (sidebar, buttons)' },
+  { key: 'coral', label: 'Accent (call to action, highlights)' },
+  { key: 'peach', label: 'Soft accent (tags, charts)' },
+  { key: 'charcoal', label: 'Text' },
+];
+
+export default function Settings() {
+  const { data, updateSettings, importData, resetToSample, clearAll } = useStore();
+  const s = data.settings;
+  const fileRef = useRef(null);
+  const [confirm, setConfirm] = useState(null); // 'sample' | 'clear' | { import: data }
+  const [message, setMessage] = useState('');
+
+  const flash = (text) => {
+    setMessage(text);
+    setTimeout(() => setMessage(''), 4000);
+  };
+
+  const exportData = () => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kwc-dashboard-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const onFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed || typeof parsed !== 'object' || !('settings' in parsed)) throw new Error('not a backup');
+      setConfirm({ import: parsed });
+    } catch {
+      flash('That file is not a dashboard backup.');
+    }
+  };
+
+  const runConfirm = () => {
+    if (confirm === 'sample') { resetToSample(); flash('Sample data restored.'); }
+    else if (confirm === 'clear') { clearAll(); flash('All data deleted.'); }
+    else if (confirm?.import) { importData(confirm.import); flash('Backup restored.'); }
+    setConfirm(null);
+  };
+
+  return (
+    <>
+      <PageHeader eyebrow="Admin" title="Settings" subtitle="Everything in the dashboard can be changed here. Changes save automatically." />
+
+      {message && <div className="toast">{message}</div>}
+
+      <section className="grid-2">
+        <div className="card settings-card">
+          <div className="label">Studio</div>
+          <div className="form-grid one">
+            <div className="field">
+              <label className="label" htmlFor="studioName">Name (shown in the sidebar)</label>
+              <input id="studioName" value={s.studioName} onChange={(e) => updateSettings({ studioName: e.target.value })} />
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="tagline">Tagline</label>
+              <input id="tagline" value={s.tagline} onChange={(e) => updateSettings({ tagline: e.target.value })} />
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="currency">Currency code</label>
+              <input id="currency" maxLength={3} value={s.currency} onChange={(e) => updateSettings({ currency: e.target.value.toUpperCase() })} />
+            </div>
+          </div>
+        </div>
+
+        <div className="card settings-card">
+          <div className="card-head">
+            <div className="label">Brand colours</div>
+            <button className="btn btn-small btn-outline" onClick={() => updateSettings({ brand: { ...defaultSettings.brand } })}>Reset to KWC colours</button>
+          </div>
+          <div className="colour-list">
+            {COLOURS.map((c) => (
+              <label key={c.key} className="colour-row">
+                <input type="color" value={s.brand[c.key]} onChange={(e) => updateSettings({ brand: { ...s.brand, [c.key]: e.target.value } })} />
+                <span className="grow">{c.label}</span>
+                <code>{s.brand[c.key].toUpperCase()}</code>
+              </label>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="grid-2">
+        <SettingsList
+          listKey="stages"
+          title="Pipeline stages"
+          help="The columns on the Pipeline page, in order. Mark which stage means won and which means lost so conversion is counted correctly."
+          itemLabel="stage"
+          usedBy="leads"
+          blank={{ name: '', type: 'open' }}
+          fields={[
+            { key: 'name', label: 'Name', required: true },
+            { key: 'type', label: 'Type', type: 'select', options: STAGE_TYPES, required: true },
+          ]}
+          describe={(x) => STAGE_TYPES.find((t) => t.value === x.type)?.label}
+        />
+        <SettingsList
+          listKey="membershipTypes"
+          title="Membership types"
+          help="Price is per month and is used for the membership value on the Overview."
+          itemLabel="membership type"
+          usedBy="members"
+          blank={{ name: '', price: '' }}
+          fields={[
+            { key: 'name', label: 'Name', required: true },
+            { key: 'price', label: 'Price per month', type: 'number' },
+          ]}
+          describe={(x) => (x.price !== '' && x.price != null ? `$${x.price} / month` : 'No price')}
+        />
+        <SettingsList
+          listKey="memberStatuses"
+          title="Member statuses"
+          help="Statuses ticked as active count towards Active members."
+          itemLabel="status"
+          usedBy="members"
+          blank={{ name: '', countsAsActive: false }}
+          fields={[
+            { key: 'name', label: 'Name', required: true },
+            { key: 'countsAsActive', label: 'Counts as active', type: 'checkbox', checkLabel: 'Count as an active member' },
+          ]}
+          describe={(x) => (x.countsAsActive ? 'Counts as active' : 'Not active')}
+        />
+        <SettingsList
+          listKey="leadSources"
+          title="Lead sources"
+          help="Where leads come from."
+          itemLabel="source"
+          usedBy="leads"
+          blank={{ name: '' }}
+          fields={[{ key: 'name', label: 'Name', required: true }]}
+        />
+        <SettingsList
+          listKey="staff"
+          title="Staff"
+          help="People who can own a lead."
+          itemLabel="staff member"
+          usedBy="leads"
+          blank={{ name: '' }}
+          fields={[{ key: 'name', label: 'Name', required: true }]}
+        />
+
+        <div className="card settings-card">
+          <div className="label">Data</div>
+          <p className="muted small">
+            Data is saved in this browser on this device. Download a backup regularly, and use it to move your data to another computer.
+          </p>
+          <div className="button-stack">
+            <button className="btn btn-navy" onClick={exportData}>Download backup</button>
+            <button className="btn btn-outline" onClick={() => fileRef.current?.click()}>Restore from backup</button>
+            <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={onFile} />
+            <button className="btn btn-outline" onClick={() => setConfirm('sample')}>Reset to sample data</button>
+            <button className="btn btn-danger" onClick={() => setConfirm('clear')}>Delete all data</button>
+          </div>
+        </div>
+      </section>
+
+      {confirm && (
+        <ConfirmDialog
+          title={confirm === 'clear' ? 'Delete all data?' : confirm === 'sample' ? 'Reset to sample data?' : 'Restore this backup?'}
+          message={
+            confirm === 'clear'
+              ? 'Every member, lead and setting list will be deleted. Download a backup first if you might need it.'
+              : 'This replaces everything currently in the dashboard. Download a backup first if you might need it.'
+          }
+          confirmLabel={confirm === 'clear' ? 'Delete everything' : 'Replace'}
+          onConfirm={runConfirm}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
+    </>
+  );
+}

@@ -1,0 +1,59 @@
+// Form fields for members and leads. Dropdown options come from Settings.
+const opts = (list) => list.map((x) => ({ value: x.id, label: x.name }));
+const today = () => new Date().toISOString().slice(0, 10);
+
+export const memberFields = (s) => [
+  { key: 'firstName', label: 'First name', required: true },
+  { key: 'lastName', label: 'Last name' },
+  { key: 'email', label: 'Email', type: 'email' },
+  { key: 'phone', label: 'Phone', type: 'tel' },
+  { key: 'membershipTypeId', label: 'Membership', type: 'select', options: opts(s.membershipTypes) },
+  { key: 'statusId', label: 'Status', type: 'select', options: opts(s.memberStatuses) },
+  { key: 'joinDate', label: 'Join date', type: 'date' },
+  { key: 'notes', label: 'Notes', type: 'textarea', full: true },
+];
+
+export const blankMember = (s) => ({
+  id: '',
+  firstName: '',
+  lastName: '',
+  email: '',
+  phone: '',
+  membershipTypeId: s.membershipTypes[0]?.id ?? '',
+  statusId: s.memberStatuses[0]?.id ?? '',
+  joinDate: today(),
+  notes: '',
+});
+
+export const leadFields = (s) => [
+  { key: 'name', label: 'Name', required: true },
+  { key: 'email', label: 'Email', type: 'email' },
+  { key: 'phone', label: 'Phone', type: 'tel' },
+  { key: 'stageId', label: 'Stage', type: 'select', options: opts(s.stages), required: true },
+  { key: 'sourceId', label: 'Source', type: 'select', options: opts(s.leadSources) },
+  { key: 'ownerId', label: 'Owner', type: 'select', options: opts(s.staff) },
+  { key: 'createdDate', label: 'Created', type: 'date' },
+  { key: 'lastContact', label: 'Last contact', type: 'date' },
+  { key: 'notes', label: 'Notes', type: 'textarea', full: true },
+];
+
+export const blankLead = (s, stageId) => ({
+  id: '',
+  name: '',
+  email: '',
+  phone: '',
+  stageId: stageId ?? s.stages[0]?.id ?? '',
+  sourceId: s.leadSources[0]?.id ?? '',
+  ownerId: s.staff[0]?.id ?? '',
+  createdDate: today(),
+  lastContact: '',
+  notes: '',
+});
+
+export const fullName = (m) => [m.firstName, m.lastName].filter(Boolean).join(' ');
+
+export const formatDate = (iso) =>
+  iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+
+export const daysSince = (iso) =>
+  iso ? Math.floor((Date.now() - new Date(`${iso}T00:00:00`).getTime()) / 86400000) : null;
