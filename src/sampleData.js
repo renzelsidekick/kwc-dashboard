@@ -69,7 +69,7 @@ const sampleLeads = () => [
 ];
 
 export const sampleData = () => ({
-  settings: structuredClone(defaultSettings),
+  settings: JSON.parse(JSON.stringify(defaultSettings)),
   members: sampleMembers(),
   leads: sampleLeads(),
 });

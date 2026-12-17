@@ -3,9 +3,9 @@ import { useStore } from '../store.jsx';
 
 // Sign-in screen, or the one-time "create the admin account" screen.
 export default function SignIn({ mode }) {
-  const { login, setup, adminEmailSet } = useStore();
+  const { login, setup, adminSet } = useStore();
   const isSetup = mode === 'setup';
-  const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });
+  const [form, setForm] = useState({ name: '', username: '', password: '', confirm: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -16,8 +16,8 @@ export default function SignIn({ mode }) {
     if (isSetup && form.password !== form.confirm) return setError('The two passwords do not match.');
     setBusy(true);
     try {
-      if (isSetup) await setup({ name: form.name, email: form.email, password: form.password });
-      else await login({ email: form.email, password: form.password });
+      if (isSetup) await setup({ name: form.name, username: form.username, password: form.password });
+      else await login({ username: form.username, password: form.password });
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -31,11 +31,11 @@ export default function SignIn({ mode }) {
         <h1 className="title-italic">{isSetup ? 'Create the admin account' : 'Sign in'}</h1>
         <p className="muted">
           {isSetup
-            ? 'This runs once. Use the admin email you set in Cloudflare. You can add your team after this.'
-            : 'Use the email and password your admin gave you.'}
+            ? 'This runs once. Use the admin username you set in Apps Script. You can add your team after this.'
+            : 'Use the username and password your admin gave you.'}
         </p>
-        {isSetup && !adminEmailSet && (
-          <p className="error">The ADMIN_EMAIL variable isn't set in Cloudflare yet. Add it, redeploy, then come back.</p>
+        {isSetup && !adminSet && (
+          <p className="error">The ADMIN_USERNAME script property isn't set in Apps Script yet. Add it, then reload this page.</p>
         )}
         {isSetup && (
           <div className="field">
@@ -44,8 +44,17 @@ export default function SignIn({ mode }) {
           </div>
         )}
         <div className="field">
-          <label className="label" htmlFor="auth-email">Email</label>
-          <input id="auth-email" type="email" autoComplete="email" required value={form.email} onChange={set('email')} />
+          <label className="label" htmlFor="auth-username">Username</label>
+          <input
+            id="auth-username"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            required
+            value={form.username}
+            onChange={set('username')}
+          />
         </div>
         <div className="field">
           <label className="label" htmlFor="auth-password">Password</label>

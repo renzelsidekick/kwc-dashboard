@@ -7,12 +7,15 @@ import Team from './pages/Team.jsx';
 import Settings from './pages/Settings.jsx';
 import Account from './pages/Account.jsx';
 import SignIn from './pages/SignIn.jsx';
+import Connect from './pages/Connect.jsx';
+import Activity from './pages/Activity.jsx';
 
 const PAGES = [
   { id: 'overview', label: 'Overview', icon: '◎', Component: Overview, allowed: (p) => p.overview === 'view' },
   { id: 'pipeline', label: 'Pipeline', icon: '▤', Component: Pipeline, allowed: (p) => p.pipeline !== 'none' },
   { id: 'members', label: 'Members', icon: '☺', Component: Members, allowed: (p) => p.members !== 'none' },
   { id: 'team', label: 'Team', icon: '⚑', Component: Team, admin: true },
+  { id: 'activity', label: 'Activity', icon: '☰', Component: Activity, admin: true },
   { id: 'settings', label: 'Settings', icon: '⚙', Component: Settings, admin: true },
   { id: 'account', label: 'My account', icon: '●', Component: Account, allowed: () => true },
 ];
@@ -76,7 +79,7 @@ function Shell() {
             </a>
           ))}
           <div className="sidebar-user">
-            <div className="small">{user.name || user.email}</div>
+            <div className="small">{user.name || user.username}</div>
             <div className="tagline">{isAdmin ? 'Admin' : 'Staff'}</div>
             <button className="btn btn-small btn-sidebar" onClick={logout}>Sign out</button>
           </div>
@@ -98,11 +101,12 @@ export default function App() {
       <div className="center-screen">
         <div className="card auth-card">
           <h1 className="title-italic">Can't load the dashboard</h1>
-          <p className="muted">The server didn't answer. Check your connection and try again.</p>
+          <p className="muted">The Google Sheet didn't answer. Check your connection and try again.</p>
           <button className="btn btn-coral" onClick={retry}>Try again</button>
         </div>
       </div>
     );
+  else if (status === 'connect') content = <Connect />;
   else if (status === 'setup' || status === 'login') content = <SignIn mode={status} />;
   else content = <Shell />;
   return (

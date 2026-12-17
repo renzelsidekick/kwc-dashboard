@@ -3,7 +3,7 @@ import { REFERENCES, emptyData, newId } from './dataShape.js';
 
 export { newId };
 
-// ---------- Talking to the server ----------
+// ---------- Talking to the Google Sheet (Apps Script web app) ----------
 export class ApiError extends Error {
   constructor(status, message) {
     super(message);
@@ -11,36 +11,62 @@ export class ApiError extends Error {
   }
 }
 
-export async function api(path, { method = 'GET', body } = {}) {
+const URL_KEY = 'kwc-dashboard-api-url';
+const TOKEN_KEY = 'kwc-dashboard-session';
+
+const storage = {
+  get(key) {
+    try {
+      return localStorage.getItem(key) || '';
+    } catch {
+      return '';
+    }
+  },
+  set(key, value) {
+    try {
+      if (value) localStorage.setItem(key, value);
+      else localStorage.removeItem(key);
+    } catch {
+      /* private mode: keep going without saving */
+    }
+  },
+};
+
+// The Apps Script URL comes from config.js (set once for everyone),
+// or from this browser if someone pasted it on the Connect screen.
+export const getApiUrl = () => (window.KWC_CONFIG?.apiUrl || '').trim() || storage.get(URL_KEY);
+export const setApiUrl = (url) => storage.set(URL_KEY, url.trim());
+const getToken = () => storage.get(TOKEN_KEY);
+const setToken = (t) => storage.set(TOKEN_KEY, t);
+
+export async function call(action, payload = {}) {
+  const url = getApiUrl();
+  if (!url) throw new ApiError(0, 'The dashboard is not connected to its Google Sheet yet.');
   let res;
   try {
-    res = await fetch(`/api/${path}`, {
-      method,
-      credentials: 'same-origin',
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
+    // Sent as plain text so the browser doesn't need a pre-check that Apps Script can't answer.
+    res = await fetch(url, { method: 'POST', body: JSON.stringify({ ...payload, action, token: getToken() }) });
   } catch {
-    throw new ApiError(0, 'Could not reach the server. Check your internet connection.');
+    throw new ApiError(0, 'Could not reach the Google Sheet. Check your internet connection.');
   }
-  let payload = {};
+  let body;
   try {
-    payload = await res.json();
+    body = await res.json();
   } catch {
-    /* empty or non-JSON reply */
+    throw new ApiError(res.status || 0, 'The Google Sheet sent back something unexpected. Check the Apps Script deployment.');
   }
-  if (!res.ok) throw new ApiError(res.status, payload.error || `Something went wrong (${res.status}).`);
-  return payload;
+  if (!body.ok) throw new ApiError(body.status || 500, body.error || 'Something went wrong.');
+  return body.data;
 }
 
 const StoreContext = createContext(null);
-const REFRESH_MS = 30000;
+const REFRESH_MS = 60000;
 
 export function StoreProvider({ children }) {
-  const [status, setStatus] = useState('loading'); // loading | setup | login | ready | error
+  const [status, setStatus] = useState('loading'); // loading | connect | setup | login | ready | error
   const [user, setUser] = useState(null);
   const [data, setData] = useState(emptyData);
-  const [adminEmailSet, setAdminEmailSet] = useState(true);
+  const [adminSet, setAdminSet] = useState(true);
   const [toast, setToast] = useState(null); // { text, kind }
   const pending = useRef(0);
   const settingsTimer = useRef(null);
@@ -54,13 +80,14 @@ export function StoreProvider({ children }) {
   }, []);
 
   const loadData = useCallback(async () => {
-    const d = await api('data');
+    const d = await call('data');
     setData({ settings: d.settings, members: d.members || [], leads: d.leads || [] });
   }, []);
 
   const handleError = useCallback(
     async (err) => {
       if (err.status === 401) {
+        setToken('');
         setUser(null);
         setStatus('login');
         notify('Your sign-in has expired. Please sign in again.', 'error');
@@ -78,9 +105,11 @@ export function StoreProvider({ children }) {
   );
 
   const boot = useCallback(async () => {
+    if (!getApiUrl()) return setStatus('connect');
+    setStatus('loading');
     try {
-      const s = await api('session');
-      setAdminEmailSet(s.adminEmailSet);
+      const s = await call('session');
+      setAdminSet(s.adminSet);
       if (s.needsSetup) return setStatus('setup');
       if (!s.user) return setStatus('login');
       setUser(s.user);
@@ -96,7 +125,7 @@ export function StoreProvider({ children }) {
     boot();
   }, [boot]);
 
-  // See other people's changes: refresh every 30 seconds and when the tab comes back.
+  // See other people's changes: refresh every minute and when the tab comes back.
   useEffect(() => {
     if (status !== 'ready') return undefined;
     const refresh = () => {
@@ -138,7 +167,7 @@ export function StoreProvider({ children }) {
       settingsTimer.current = setTimeout(async () => {
         settingsTimer.current = null;
         try {
-          await api('settings', { method: 'PUT', body: latestSettings.current });
+          await call('saveSettings', { settings: latestSettings.current });
         } catch (err) {
           await handleError(err);
         } finally {
@@ -168,28 +197,33 @@ export function StoreProvider({ children }) {
     () => ({
       // ----- Sign in / out -----
       async setup(form) {
-        const r = await api('setup', { method: 'POST', body: form });
+        const r = await call('setup', form);
+        setToken(r.token);
         setUser(r.user);
         await loadData();
         setStatus('ready');
       },
       async login(form) {
-        const r = await api('login', { method: 'POST', body: form });
+        const r = await call('login', form);
+        setToken(r.token);
         setUser(r.user);
         await loadData();
         setStatus('ready');
       },
       async logout() {
         try {
-          await api('logout', { method: 'POST', body: {} });
+          await call('logout');
+        } catch {
+          /* signed out on this device either way */
         } finally {
+          setToken('');
           setUser(null);
           setData(emptyData());
           setStatus('login');
         }
       },
       async changePassword(form) {
-        await api('me/password', { method: 'POST', body: form });
+        await call('changePassword', form);
       },
 
       // ----- Members and leads -----
@@ -206,14 +240,14 @@ export function StoreProvider({ children }) {
           };
         });
         return track(async () => {
-          const r = await api(`records/${collection}/${encodeURIComponent(saved.id)}`, { method: 'PUT', body: saved });
+          const r = await call('saveRecord', { kind: collection, record: saved });
           setData((d) => ({ ...d, [collection]: d[collection].map((x) => (x.id === saved.id ? r.record : x)) }));
           return r.record;
         });
       },
       deleteRecord(collection, id) {
         setData((d) => ({ ...d, [collection]: d[collection].filter((r) => r.id !== id) }));
-        return track(() => api(`records/${collection}/${encodeURIComponent(id)}`, { method: 'DELETE', body: {} }));
+        return track(() => call('deleteRecord', { kind: collection, id }));
       },
 
       // ----- Settings (admin) -----
@@ -251,9 +285,9 @@ export function StoreProvider({ children }) {
             clearTimeout(settingsTimer.current);
             settingsTimer.current = null;
             pending.current -= 1;
-            await api('settings', { method: 'PUT', body: latestSettings.current });
+            await call('saveSettings', { settings: latestSettings.current });
           }
-          await api('settings/delete-item', { method: 'POST', body: { listKey, id, replacementId } });
+          await call('deleteSettingItem', { listKey, id, replacementId });
         });
       },
       countUsage(listKey, id) {
@@ -262,28 +296,32 @@ export function StoreProvider({ children }) {
       },
 
       // ----- Whole database (admin) -----
-      exportData: () => api('export'),
+      exportData: () => call('export'),
       async importData(json) {
-        await api('import', { method: 'POST', body: json });
+        await call('import', { data: json });
         await loadData();
       },
       async resetToSample() {
-        await api('reset-sample', { method: 'POST', body: {} });
+        await call('resetSample');
         await loadData();
       },
       async clearAll() {
-        await api('clear', { method: 'POST', body: {} });
+        await call('clear');
         await loadData();
       },
       reload: () => track(loadData),
       retry: boot,
+      connect(url) {
+        setApiUrl(url);
+        return boot();
+      },
       setUser,
     }),
     [changeSettings, data, loadData, track, boot]
   );
 
   const perms = user?.permissions ?? {};
-  const value = { status, user, data, perms, isAdmin: user?.role === 'admin', adminEmailSet, toast, notify, ...actions };
+  const value = { status, user, data, perms, isAdmin: user?.role === 'admin', adminSet, toast, notify, ...actions };
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, nameOf, useStore } from '../store.jsx';
+import { call, nameOf, useStore } from '../store.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import Modal, { ConfirmDialog } from '../components/Modal.jsx';
 
@@ -42,7 +42,7 @@ function PersonEditor({ person, staff, onClose, onSaved, onDelete, isSelf }) {
   const isNew = !person.id;
   const [form, setForm] = useState({
     name: person.name || '',
-    email: person.email || '',
+    username: person.username || '',
     role: person.role || 'staff',
     staffId: person.staffId || '',
     active: person.active !== false,
@@ -65,7 +65,7 @@ function PersonEditor({ person, staff, onClose, onSaved, onDelete, isSelf }) {
     try {
       const body = { ...form };
       if (!body.password) delete body.password;
-      const r = isNew ? await api('users', { method: 'POST', body }) : await api(`users/${encodeURIComponent(person.id)}`, { method: 'PUT', body });
+      const r = isNew ? await call('createUser', body) : await call('updateUser', { ...body, id: person.id });
       onSaved(r.user, form.password);
     } catch (err) {
       setError(err.message);
@@ -75,7 +75,7 @@ function PersonEditor({ person, staff, onClose, onSaved, onDelete, isSelf }) {
 
   return (
     <Modal
-      title={isNew ? 'Add a person' : `Edit ${person.name || person.email}`}
+      title={isNew ? 'Add a person' : `Edit ${person.name || person.username}`}
       onClose={onClose}
       footer={
         <>
@@ -94,8 +94,18 @@ function PersonEditor({ person, staff, onClose, onSaved, onDelete, isSelf }) {
             <input id="p-name" value={form.name} onChange={(e) => set('name', e.target.value)} />
           </div>
           <div className="field">
-            <label className="label" htmlFor="p-email">Email *</label>
-            <input id="p-email" type="email" required value={form.email} onChange={(e) => set('email', e.target.value)} />
+            <label className="label" htmlFor="p-username">Username *</label>
+            <input
+              id="p-username"
+              required
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              pattern="[A-Za-z0-9._@+\-]{3,60}"
+              title="3 to 60 letters or numbers. Dots, dashes and underscores are fine. No spaces."
+              value={form.username}
+              onChange={(e) => set('username', e.target.value.replace(/\s/g, ''))}
+            />
           </div>
           <div className="field full">
             <label className="label" htmlFor="p-password">{isNew ? 'Temporary password *' : 'Set a new password (leave blank to keep theirs)'}</label>
@@ -187,12 +197,12 @@ export default function Team() {
   const [users, setUsers] = useState(null);
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
-  const [shared, setShared] = useState(null); // { email, password } to pass on
+  const [shared, setShared] = useState(null); // { username, password } to pass on
   const [loadError, setLoadError] = useState('');
 
   const load = useCallback(async () => {
     try {
-      setUsers((await api('users')).users);
+      setUsers((await call('listUsers')).users);
       setLoadError('');
     } catch (err) {
       setLoadError(err.message);
@@ -205,8 +215,8 @@ export default function Team() {
 
   const remove = async () => {
     try {
-      await api(`users/${encodeURIComponent(deleting.id)}`, { method: 'DELETE', body: {} });
-      notify(`${deleting.name || deleting.email} was removed.`);
+      await call('deleteUser', { id: deleting.id });
+      notify(`${deleting.name || deleting.username} was removed.`);
     } catch (err) {
       notify(err.message, 'error');
     }
@@ -214,7 +224,7 @@ export default function Team() {
     load();
   };
 
-  const siteUrl = window.location.origin;
+  const siteUrl = window.location.origin + window.location.pathname;
 
   return (
     <>
@@ -239,7 +249,7 @@ export default function Team() {
                   <tr key={u.id}>
                     <td>
                       <div className="strong">{u.name || '—'}{u.id === me.id && <span className="muted small"> (you)</span>}</div>
-                      <div className="muted small">{u.email}</div>
+                      <div className="muted small">{u.username}</div>
                     </td>
                     <td><span className={`pill-tag ${u.role === 'admin' ? 'good' : ''}`}>{u.role === 'admin' ? 'Admin' : 'Staff'}</span></td>
                     <td className="small">{describeAccess(u, data.settings.staff).map((l) => <div key={l}>{l}</div>)}</td>
@@ -268,7 +278,7 @@ export default function Team() {
           onSaved={(u, password) => {
             setEditing(null);
             load();
-            if (password) setShared({ email: u.email, password });
+            if (password) setShared({ username: u.username, password });
             else notify('Saved.');
           }}
         />
@@ -276,7 +286,7 @@ export default function Team() {
       {deleting && (
         <ConfirmDialog
           title="Remove this person?"
-          message={`${deleting.name || deleting.email} won't be able to sign in any more. Their leads and members stay.`}
+          message={`${deleting.name || deleting.username} won't be able to sign in any more. Their leads and members stay.`}
           confirmLabel="Remove"
           onConfirm={remove}
           onCancel={() => setDeleting(null)}
@@ -291,14 +301,14 @@ export default function Team() {
           <p>Pass these on yourself, for example by text. The password isn't shown again.</p>
           <div className="share-box">
             <div><span className="label">Website</span><div>{siteUrl}</div></div>
-            <div><span className="label">Email</span><div>{shared.email}</div></div>
+            <div><span className="label">Username</span><div>{shared.username}</div></div>
             <div><span className="label">Password</span><div><code>{shared.password}</code></div></div>
           </div>
           <button
             className="btn btn-small btn-outline"
             onClick={() =>
               navigator.clipboard
-                ?.writeText(`${siteUrl}\nEmail: ${shared.email}\nPassword: ${shared.password}`)
+                ?.writeText(`${siteUrl}\nUsername: ${shared.username}\nPassword: ${shared.password}`)
                 .then(() => notify('Copied.'), () => notify('Could not copy. Select the text instead.', 'error'))
             }
           >

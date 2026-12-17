@@ -28,7 +28,7 @@ export default function Account() {
 
   return (
     <>
-      <PageHeader eyebrow={isAdmin ? 'Admin' : 'Staff'} title="My account" subtitle={user.email} />
+      <PageHeader eyebrow={isAdmin ? 'Admin' : 'Staff'} title="My account" subtitle={`Signed in as ${user.username}`} />
       <section className="grid-2">
         <div className="card">
           <div className="label">What you can see</div>

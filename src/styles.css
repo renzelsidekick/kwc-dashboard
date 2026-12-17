@@ -297,3 +297,4 @@ fieldset.bare:disabled input, fieldset.bare:disabled select, fieldset.bare:disab
 .lead-card.readonly { cursor: pointer; }
 .lead-card:focus-visible, tr.clickable:focus-visible { outline: 3px solid color-mix(in srgb, var(--navy) 40%, transparent); outline-offset: 2px; }
 a:focus-visible, button:focus-visible { outline: 3px solid color-mix(in srgb, var(--coral) 60%, transparent); outline-offset: 2px; }
+.nowrap { white-space: nowrap; }

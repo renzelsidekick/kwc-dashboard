@@ -1,62 +1,78 @@
 # KWC Dashboard
 
 A staff dashboard for **KWC Wallan (Kilmore Wellness Centre)**: members, the sales pipeline
-(New Leads → Trial Started → Trial Completed → Won / Abandoned) and headline KPIs.
+(New Leads → Trial Started → Trial Completed → Won / Abandoned), headline KPIs, and team logins.
 Styled to match kilmorewellnesscentre.com.au colours, with Fraunces and DM Sans fonts.
+
+It works like KWC Hub: the website runs free on **GitHub Pages**, and all data is saved in
+**your own Google Sheet** through Apps Script. No studio data is stored on GitHub.
 
 ## What it does
 
-- **Sign in**: everyone has their own email and password. The first person to set up is the admin.
-- **Overview**: Registered, Active members, Open leads, Conversion and Membership value KPIs,
-  pipeline-by-stage and membership charts, newest leads. It only counts what that person is allowed to see.
+- **Sign in** with a username and password. The first account is the admin.
+- **Overview**: Registered, Active members, Open leads, Conversion and Membership value, charts and newest leads.
+  It only counts what that person is allowed to see.
 - **Pipeline**: drag-and-drop board. Add, edit, move and delete leads. Won leads can be added to Members in one click.
 - **Members**: searchable, sortable table. Add, edit and delete members.
-- **Team** (admin only): add people, give them a temporary password, and choose for each person:
-  Overview visible or hidden; Pipeline and Members as view and edit, view only, or hidden;
-  all leads or only their own; whether they can see emails and phone numbers. Turn accounts off or delete them.
-- **Settings** (admin only): studio name, brand colours, pipeline stages, membership types and prices,
-  member statuses, lead sources and staff. Backup, restore, reset to sample data and delete all data.
+- **Team** (admin): add people with a username and temporary password, and choose for each person:
+  Overview shown or hidden; Pipeline and Members as view and edit, view only, or hidden;
+  all leads or only their own; whether they see emails and phone numbers. Turn accounts off or remove them.
+- **Activity** (admin): who signed in (and failed to), and who added, edited or deleted what. Also in the **Log** tab of the Sheet.
+- **Settings** (admin): studio name, brand colours, stages, membership types and prices, member statuses,
+  lead sources and staff. Backup, restore, reset to sample data, delete all data.
 - **My account**: change your own password, sign out.
 
-The server checks every permission, so hidden data is never sent to someone who can't see it.
+The Google Sheet checks every permission, so hidden data is never sent to someone who can't see it.
+Passwords are stored only as salted hashes.
 
-## How it's built
+## Set up the Google Sheet (once)
 
-- React + Vite front end (`src/`), plain CSS.
-- Cloudflare Pages Functions API (`functions/api/[[path]].js`).
-- Cloudflare D1 database bound as `DB`. Tables are created automatically.
-- Passwords are hashed with PBKDF2; sign-ins use secure, HTTP-only cookies.
+1. Create a new Google Sheet, for example **KWC Dashboard Data**, signed in to the KWC Google account.
+2. **Extensions → Apps Script**. Delete what's there, paste the whole of [`apps-script/Code.gs`](apps-script/Code.gs), click **Save**.
+3. Click the cog **Project Settings** → **Script properties** → **Add script property**:
+   - Property: `ADMIN_USERNAME`
+   - Value: the username you'll sign in with, for example `renzel`
+4. **Deploy → New deployment** → type **Web app**:
+   - Execute as: **Me**
+   - Who has access: **Anyone**
+   - Click **Deploy** and approve the permissions.
+5. Copy the **Web app URL** (it ends in `/exec`).
+6. On GitHub, open [`public/config.js`](public/config.js), click the pencil, paste the URL between the quotes, and **Commit changes**.
+7. Wait about 2 minutes, open the dashboard and create your admin account with the username from step 3.
 
-## Put it online (Cloudflare Pages, free)
+> **Changed `Code.gs` later?** Paste the new version, then Deploy → Manage deployments → ✏️ Edit →
+> Version: **New version** → Deploy. The URL stays the same.
 
-1. In the Cloudflare dashboard, go to **Storage & databases → D1** and create a database called `kwc-dashboard`.
-2. Go to **Workers & Pages → Create → Pages → Connect to Git**, pick this repository,
-   choose the **Vite** preset (build `npm run build`, output `dist`) and deploy.
-3. In the new project open **Settings → Bindings → Add → D1 database**. Variable name `DB`, database `kwc-dashboard`.
-4. In **Settings → Variables and secrets**, add `ADMIN_EMAIL` with the admin's email address.
-5. Open **Deployments** and **Retry deployment** on the latest one so the settings apply.
-6. Open the `.pages.dev` link and create the admin account with that email.
+The tabs **Users**, **Sessions**, **Records**, **Meta** and **Log** are created automatically.
+Users and Sessions are hidden. Don't edit those two by hand.
 
-Every push to `main` redeploys automatically.
+## The website (GitHub Pages)
 
-## Run it on your computer
+Every push to `main` builds the site and publishes it with GitHub Actions
+(`.github/workflows/deploy.yml`). In the repo's **Settings → Pages**, Source must be **GitHub Actions**.
+
+## Security
+
+- The code is public, but it holds no studio data, URL secrets or passwords.
+- Each person has their own username and password. After 8 wrong passwords that account locks for 15 minutes.
+- Sign-ins last 30 days on a device. Changing a password or turning someone off signs them out everywhere.
+- Only the admin can see Team, Activity and Settings.
+
+## Working on the code
 
 ```bash
 npm install
-npm run build
-npx wrangler pages dev dist --d1 DB=kwc-local --binding ADMIN_EMAIL=you@example.com
+npm run dev            # website at http://localhost:5173
+npm run build          # builds the website and apps-script/Code.gs
 ```
-
-Then open http://localhost:8788.
-
-## Where things live
 
 | File | What it is |
 | --- | --- |
-| `src/sampleData.js` | Default settings and sample members/leads |
-| `src/store.jsx` | Talks to the server: loading, saving and deleting |
-| `src/dataShape.js` | Data checks shared by the browser and server |
-| `functions/` | The server: sign-in, permissions and database |
+| `apps-script/server.js` | The Google Sheet backend. `npm run build:script` turns it into `apps-script/Code.gs` |
+| `src/store.jsx` | Talks to the Google Sheet: loading, saving and deleting |
+| `src/dataShape.js` | Data checks shared by the website and the Sheet |
+| `src/sampleData.js` | Default settings and sample members and leads |
 | `src/fields.js` | The fields on the member and lead forms |
-| `src/pages/` | Sign in, Overview, Pipeline, Members, Team, Settings, My account |
+| `src/pages/` | Sign in, Overview, Pipeline, Members, Team, Activity, Settings, My account |
 | `src/styles.css` | Colours, fonts and layout |
+| `public/config.js` | The Apps Script URL everyone uses |
