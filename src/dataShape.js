@@ -1,0 +1,67 @@
+// The shape of the dashboard's data, shared by the browser and the server.
+import { defaultSettings } from './sampleData.js';
+import { isHexColour } from './utils.js';
+
+export const SETTINGS_LISTS = ['stages', 'membershipTypes', 'memberStatuses', 'leadSources', 'staff'];
+
+// Which records point at each settings list, so deleting a setting can tidy them up.
+export const REFERENCES = {
+  stages: { collection: 'leads', field: 'stageId' },
+  leadSources: { collection: 'leads', field: 'sourceId' },
+  staff: { collection: 'leads', field: 'ownerId' },
+  membershipTypes: { collection: 'members', field: 'membershipTypeId' },
+  memberStatuses: { collection: 'members', field: 'statusId' },
+};
+
+export const newId = (prefix = 'id') =>
+  `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+const list = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
+const str = (v, max = 2000) => (v == null ? '' : String(v).slice(0, max));
+
+// Make sure every item has an id and a name.
+const withIds = (items, prefix) =>
+  list(items).map((x) => ({ ...x, id: str(x.id, 100) || newId(prefix), name: str(x.name, 200) }));
+
+export function cleanSettings(s) {
+  const src = s && typeof s === 'object' ? s : {};
+  const brand = { ...defaultSettings.brand };
+  for (const k of Object.keys(brand)) if (isHexColour(src.brand?.[k])) brand[k] = src.brand[k];
+  const out = {
+    studioName: str(src.studioName ?? defaultSettings.studioName, 100),
+    tagline: str(src.tagline ?? defaultSettings.tagline, 200),
+    currency: str(src.currency ?? 'AUD', 3).toUpperCase(),
+    brand,
+  };
+  for (const key of SETTINGS_LISTS) out[key] = withIds(src[key], key);
+  out.stages = out.stages.map((x) => ({ ...x, type: ['open', 'won', 'lost'].includes(x.type) ? x.type : 'open' }));
+  out.membershipTypes = out.membershipTypes.map((x) => ({ ...x, price: x.price === '' || x.price == null || isNaN(Number(x.price)) ? '' : Number(x.price) }));
+  out.memberStatuses = out.memberStatuses.map((x) => ({ ...x, countsAsActive: !!x.countsAsActive }));
+  return out;
+}
+
+const MEMBER_FIELDS = ['firstName', 'lastName', 'email', 'phone', 'membershipTypeId', 'statusId', 'joinDate', 'notes'];
+const LEAD_FIELDS = ['name', 'email', 'phone', 'stageId', 'sourceId', 'ownerId', 'createdDate', 'lastContact', 'notes'];
+export const RECORD_FIELDS = { members: MEMBER_FIELDS, leads: LEAD_FIELDS };
+
+// Keep only known fields, as text.
+export function cleanRecord(kind, r) {
+  const out = { id: str(r?.id, 100) || newId(kind) };
+  for (const f of RECORD_FIELDS[kind]) out[f] = str(r?.[f], f === 'notes' ? 5000 : 300);
+  return out;
+}
+
+export function emptyData() {
+  const settings = cleanSettings({ ...defaultSettings });
+  for (const key of SETTINGS_LISTS) settings[key] = [];
+  return { settings, members: [], leads: [] };
+}
+
+export function normalise(data) {
+  const d = data && typeof data === 'object' ? data : {};
+  return {
+    settings: cleanSettings(d.settings),
+    members: list(d.members).map((r) => cleanRecord('members', r)),
+    leads: list(d.leads).map((r) => cleanRecord('leads', r)),
+  };
+}

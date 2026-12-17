@@ -13,8 +13,10 @@ const COLUMNS = [
 ];
 
 export default function Members() {
-  const { data, saveRecord, deleteRecord } = useStore();
+  const { data, perms, saveRecord, deleteRecord } = useStore();
   const { settings: s, members } = data;
+  const canEdit = perms.members === 'edit';
+  const hideContacts = !perms.contactDetails;
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [query, setQuery] = useState('');
@@ -43,11 +45,11 @@ export default function Members() {
         eyebrow="People"
         title="Members"
         subtitle={`${members.length} registered`}
-        actions={<button className="btn btn-coral" onClick={() => setEditing(blankMember(s))}>+ Add member</button>}
+        actions={canEdit && <button className="btn btn-coral" onClick={() => setEditing(blankMember(s))}>+ Add member</button>}
       />
 
       <div className="toolbar card">
-        <input className="search" placeholder="Search name, email, phone or notes" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input className="search" type="search" aria-label="Search members" placeholder={hideContacts ? 'Search name or notes' : 'Search name, email, phone or notes'} value={query} onChange={(e) => setQuery(e.target.value)} />
         <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status">
           <option value="">All statuses</option>
           {s.memberStatuses.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
@@ -56,7 +58,7 @@ export default function Members() {
 
       <section className="card">
         {rows.length === 0 ? (
-          <p className="muted">{members.length ? 'No members match your search.' : 'No members yet. Add your first one.'}</p>
+          <p className="muted">{members.length ? 'No members match your search.' : canEdit ? 'No members yet. Add your first one.' : 'No members yet.'}</p>
         ) : (
           <div className="table-wrap">
             <table>
@@ -67,7 +69,7 @@ export default function Members() {
                       {c.label} {sort.key === c.key ? (sort.dir === 1 ? '▲' : '▼') : ''}
                     </th>
                   ))}
-                  <th>Contact</th>
+                  {!hideContacts && <th>Contact</th>}
                   <th aria-label="Actions" />
                 </tr>
               </thead>
@@ -80,13 +82,15 @@ export default function Members() {
                       <span className={`pill-tag ${statusIsActive(m.statusId) ? 'good' : ''}`}>{nameOf(s.memberStatuses, m.statusId)}</span>
                     </td>
                     <td>{formatDate(m.joinDate)}</td>
-                    <td className="small">
-                      {m.email && <div><a className="link" href={`mailto:${m.email}`}>{m.email}</a></div>}
-                      {m.phone && <div><a className="link" href={`tel:${m.phone.replace(/\s/g, '')}`}>{m.phone}</a></div>}
-                    </td>
+                    {!hideContacts && (
+                      <td className="small">
+                        {m.email && <div><a className="link" href={`mailto:${m.email}`}>{m.email}</a></div>}
+                        {m.phone && <div><a className="link" href={`tel:${m.phone.replace(/\s/g, '')}`}>{m.phone}</a></div>}
+                      </td>
+                    )}
                     <td className="row-actions">
-                      <button className="btn btn-small btn-outline" onClick={() => setEditing(m)}>Edit</button>
-                      <button className="btn btn-small btn-danger-ghost" onClick={() => setDeleting(m)}>Delete</button>
+                      <button className="btn btn-small btn-outline" onClick={() => setEditing(m)}>{canEdit ? 'Edit' : 'View'}</button>
+                      {canEdit && <button className="btn btn-small btn-danger-ghost" onClick={() => setDeleting(m)}>Delete</button>}
                     </td>
                   </tr>
                 ))}
@@ -98,9 +102,10 @@ export default function Members() {
 
       {editing && (
         <RecordEditor
-          title={editing.id ? 'Edit member' : 'New member'}
-          fields={memberFields(s)}
+          title={editing.id ? (canEdit ? 'Edit member' : fullName(editing)) : 'New member'}
+          fields={memberFields(s, { hideContacts })}
           initial={editing}
+          readOnly={!canEdit}
           onSave={(r) => saveRecord('members', r)}
           onClose={() => setEditing(null)}
           onDelete={editing.id ? () => { setDeleting(editing); setEditing(null); } : undefined}

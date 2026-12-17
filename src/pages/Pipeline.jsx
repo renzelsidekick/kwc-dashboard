@@ -3,17 +3,28 @@ import { useStore, nameOf } from '../store.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import RecordEditor from '../components/RecordEditor.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
-import { blankLead, blankMember, daysSince, leadFields } from '../fields.js';
+import { blankLead, blankMember, daysSince, formatDate, leadFields } from '../fields.js';
+
+function contactLabel(iso) {
+  const since = daysSince(iso);
+  if (since == null) return { text: 'Not contacted', warn: false };
+  if (since < 0) return { text: `Contact on ${formatDate(iso)}`, warn: false };
+  if (since === 0) return { text: 'Contacted today', warn: false };
+  return { text: `Contacted ${since}d ago`, warn: since > 7 };
+}
 
 export default function Pipeline() {
-  const { data, saveRecord, deleteRecord } = useStore();
+  const { data, user, perms, saveRecord, deleteRecord, notify } = useStore();
   const { settings: s, leads, members } = data;
+  const canEdit = perms.pipeline === 'edit';
+  const canAddMembers = perms.members === 'edit';
+  const ownOnly = perms.leadScope === 'own';
+  const hideContacts = !perms.contactDetails;
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [query, setQuery] = useState('');
   const [owner, setOwner] = useState('');
   const [dragOver, setDragOver] = useState(null);
-  const [toast, setToast] = useState('');
 
   const q = query.trim().toLowerCase();
   const visible = leads.filter(
@@ -21,54 +32,71 @@ export default function Pipeline() {
       (!owner || l.ownerId === owner) &&
       (!q || [l.name, l.email, l.phone, l.notes].some((v) => (v || '').toLowerCase().includes(q)))
   );
-  const unassigned = visible.filter((l) => !s.stages.some((st) => st.id === l.stageId));
+  const stageIds = new Set(s.stages.map((st) => st.id));
+  const unassigned = visible.filter((l) => !stageIds.has(l.stageId));
+
+  const newLead = (stageId) => ({ ...blankLead(s, stageId), ownerId: ownOnly ? user.staffId : blankLead(s).ownerId });
 
   const moveTo = (lead, stageId) => {
-    if (lead.stageId !== stageId) saveRecord('leads', { ...lead, stageId });
+    if (canEdit && stageId && lead.stageId !== stageId) saveRecord('leads', { ...lead, stageId });
   };
 
-  const makeMember = (lead) => {
-    const [firstName, ...rest] = lead.name.trim().split(/\s+/);
-    const already = members.some((m) => m.email && lead.email && m.email.toLowerCase() === lead.email.toLowerCase());
-    if (already) {
-      setToast(`${lead.name} is already a member.`);
-    } else {
-      saveRecord('members', { ...blankMember(s), firstName, lastName: rest.join(' '), email: lead.email, phone: lead.phone, notes: lead.notes });
-      setToast(`${lead.name} was added to Members.`);
+  const makeMember = async (lead) => {
+    const name = lead.name.trim();
+    const [firstName, ...rest] = name.split(/\s+/);
+    const lastName = rest.join(' ');
+    const sameEmail = (m) => m.email && lead.email && m.email.toLowerCase() === lead.email.toLowerCase();
+    const sameName = (m) => `${m.firstName} ${m.lastName}`.trim().toLowerCase() === name.toLowerCase();
+    if (members.some((m) => sameEmail(m) || sameName(m))) {
+      notify(`${name} is already in Members.`);
+      return;
     }
-    setTimeout(() => setToast(''), 3000);
+    const saved = await saveRecord('members', { ...blankMember(s), firstName, lastName, email: lead.email, phone: lead.phone, notes: lead.notes });
+    if (saved) notify(`${name} was added to Members.`);
   };
 
   const card = (l) => {
-    const since = daysSince(l.lastContact);
+    const contact = contactLabel(l.lastContact);
     const isWon = s.stages.find((st) => st.id === l.stageId)?.type === 'won';
     return (
       <div
         key={l.id}
-        className="lead-card"
-        draggable
-        onDragStart={(e) => e.dataTransfer.setData('text/plain', l.id)}
+        className={`lead-card ${canEdit ? '' : 'readonly'}`}
+        draggable={canEdit}
+        tabIndex={0}
+        role="button"
+        aria-label={`${l.name}, open details`}
+        onDragStart={(e) => {
+          e.dataTransfer.setData('text/plain', l.id);
+          e.dataTransfer.effectAllowed = 'move';
+        }}
         onClick={() => setEditing(l)}
+        onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && setEditing(l)}
       >
         <div className="lead-name">{l.name}</div>
         <div className="muted small">{nameOf(s.leadSources, l.sourceId, 'No source')} · {nameOf(s.staff, l.ownerId, 'Unassigned')}</div>
         <div className="lead-foot">
-          <span className={`pill-tag ${since != null && since > 7 ? 'warn' : ''}`}>
-            {since == null ? 'Not contacted' : since === 0 ? 'Contacted today' : `Contacted ${since}d ago`}
-          </span>
-          <select
-            className="mini-select"
-            value={l.stageId}
-            onClick={(e) => e.stopPropagation()}
-            onChange={(e) => moveTo(l, e.target.value)}
-            aria-label="Move to stage"
-          >
-            {!s.stages.some((st) => st.id === l.stageId) && <option value={l.stageId}>No stage</option>}
-            {s.stages.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}
-          </select>
+          <span className={`pill-tag ${contact.warn ? 'warn' : ''}`}>{contact.text}</span>
+          {canEdit && (
+            <select
+              className="mini-select"
+              value={l.stageId}
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+              onChange={(e) => moveTo(l, e.target.value)}
+              aria-label={`Move ${l.name} to stage`}
+            >
+              {!stageIds.has(l.stageId) && <option value={l.stageId}>No stage</option>}
+              {s.stages.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}
+            </select>
+          )}
         </div>
-        {isWon && (
-          <button className="btn btn-small btn-outline" onClick={(e) => { e.stopPropagation(); makeMember(l); }}>
+        {isWon && canAddMembers && (
+          <button
+            className="btn btn-small btn-outline"
+            onClick={(e) => { e.stopPropagation(); makeMember(l); }}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
             Add to members
           </button>
         )}
@@ -78,15 +106,23 @@ export default function Pipeline() {
 
   const column = (id, title, items, type) => (
     <div
-      key={id}
+      key={id ?? 'none'}
       className={`column ${dragOver === id ? 'drag-over' : ''}`}
-      onDragOver={(e) => { if (id) { e.preventDefault(); setDragOver(id); } }}
-      onDragLeave={() => setDragOver(null)}
+      onDragOver={(e) => {
+        if (!canEdit || !id) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        if (dragOver !== id) setDragOver(id);
+      }}
+      onDragLeave={(e) => {
+        // only clear when the pointer really leaves the column, not when it moves over a card
+        if (!e.currentTarget.contains(e.relatedTarget)) setDragOver(null);
+      }}
       onDrop={(e) => {
         e.preventDefault();
         setDragOver(null);
         const lead = leads.find((l) => l.id === e.dataTransfer.getData('text/plain'));
-        if (lead && id) moveTo(lead, id);
+        if (lead) moveTo(lead, id);
       }}
     >
       <div className={`column-head type-${type}`}>
@@ -95,8 +131,9 @@ export default function Pipeline() {
       </div>
       <div className="column-body">
         {items.map(card)}
-        {id && (
-          <button className="add-in-column" onClick={() => setEditing(blankLead(s, id))}>+ Add lead</button>
+        {items.length === 0 && !canEdit && <p className="muted small center">No leads</p>}
+        {id && canEdit && (
+          <button className="add-in-column" onClick={() => setEditing(newLead(id))}>+ Add lead</button>
         )}
       </div>
     </div>
@@ -107,34 +144,52 @@ export default function Pipeline() {
       <PageHeader
         eyebrow="Sales"
         title="Pipeline"
-        subtitle="Drag cards between stages, or use the dropdown on each card. Click a card to edit it."
-        actions={<button className="btn btn-coral" onClick={() => setEditing(blankLead(s))}>+ New lead</button>}
+        subtitle={
+          canEdit
+            ? 'Drag cards between stages, or use the dropdown on each card. Click a card to edit it.'
+            : 'You can view the pipeline. Click a card to see its details.'
+        }
+        actions={canEdit && <button className="btn btn-coral" onClick={() => setEditing(newLead())}>+ New lead</button>}
       />
 
       <div className="toolbar card">
-        <input className="search" placeholder="Search name, email, phone or notes" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <select value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="Filter by owner">
-          <option value="">All owners</option>
-          {s.staff.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-        </select>
+        <input
+          className="search"
+          type="search"
+          placeholder={hideContacts ? 'Search name or notes' : 'Search name, email, phone or notes'}
+          aria-label="Search leads"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {!ownOnly && (
+          <select value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="Filter by owner">
+            <option value="">All owners</option>
+            {s.staff.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        )}
       </div>
 
       {s.stages.length === 0 && (
-        <div className="card"><p className="muted">There are no pipeline stages. Add them in <a className="link" href="#/settings">Settings</a>.</p></div>
+        <div className="card"><p className="muted">There are no pipeline stages yet. An admin can add them in Settings.</p></div>
+      )}
+      {ownOnly && !user.staffId && (
+        <div className="card"><p className="muted">You can only see your own leads, but your account isn't linked to a staff name yet. Ask your admin.</p></div>
       )}
 
-      <div className="board">
-        {s.stages.map((st) => column(st.id, st.name, visible.filter((l) => l.stageId === st.id), st.type))}
-        {unassigned.length > 0 && column(null, 'No stage', unassigned, 'lost')}
-      </div>
-
-      {toast && <div className="toast">{toast}</div>}
+      {s.stages.length > 0 && (
+        <div className="board">
+          {s.stages.map((st) => column(st.id, st.name, visible.filter((l) => l.stageId === st.id), st.type))}
+          {unassigned.length > 0 && column(null, 'No stage', unassigned, 'lost')}
+        </div>
+      )}
+      {q && visible.length === 0 && <p className="muted center">No leads match “{query}”.</p>}
 
       {editing && (
         <RecordEditor
-          title={editing.id ? 'Edit lead' : 'New lead'}
-          fields={leadFields(s)}
+          title={editing.id ? (canEdit ? 'Edit lead' : editing.name) : 'New lead'}
+          fields={leadFields(s, { hideContacts }).filter((f) => !(ownOnly && f.key === 'ownerId'))}
           initial={editing}
+          readOnly={!canEdit}
           onSave={(r) => saveRecord('leads', r)}
           onClose={() => setEditing(null)}
           onDelete={editing.id ? () => { setDeleting(editing); setEditing(null); } : undefined}

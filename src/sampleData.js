@@ -47,7 +47,9 @@ export const defaultSettings = {
   ],
 };
 
-export const sampleMembers = [
+// Built when needed (not when the file loads), so dates are relative to today.
+// On Cloudflare the clock isn't running yet while a file loads.
+const sampleMembers = () => [
   { id: 'm1', firstName: 'Olivia', lastName: 'Bennett', email: 'olivia@example.com', phone: '0400 111 222', membershipTypeId: 'mt-unl', statusId: 'ms-active', joinDate: daysAgo(210), notes: 'Prefers morning classes.' },
   { id: 'm2', firstName: 'Liam', lastName: 'Nguyen', email: 'liam@example.com', phone: '0400 222 333', membershipTypeId: 'mt-8', statusId: 'ms-active', joinDate: daysAgo(150), notes: '' },
   { id: 'm3', firstName: 'Charlotte', lastName: 'Walker', email: 'charlotte@example.com', phone: '0400 333 444', membershipTypeId: 'mt-4', statusId: 'ms-paused', joinDate: daysAgo(320), notes: 'Paused while travelling.' },
@@ -56,7 +58,7 @@ export const sampleMembers = [
   { id: 'm6', firstName: 'Jack', lastName: 'Thompson', email: 'jack@example.com', phone: '0400 666 777', membershipTypeId: 'mt-kick', statusId: 'ms-active', joinDate: daysAgo(12), notes: 'Converted from trial.' },
 ];
 
-export const sampleLeads = [
+const sampleLeads = () => [
   { id: 'l1', name: 'Isla Martin', email: 'isla@example.com', phone: '0411 000 001', stageId: 'stg-new', sourceId: 'src-web', ownerId: 'st-renzel', createdDate: daysAgo(1), lastContact: '', notes: 'Asked about beginner reformer.' },
   { id: 'l2', name: 'Mia Kelly', email: 'mia@example.com', phone: '0411 000 002', stageId: 'stg-new', sourceId: 'src-fb', ownerId: 'st-renzel', createdDate: daysAgo(2), lastContact: daysAgo(1), notes: 'Missed call, SMS sent.' },
   { id: 'l3', name: 'Ethan Ross', email: 'ethan@example.com', phone: '0411 000 003', stageId: 'stg-trial', sourceId: 'src-ref', ownerId: 'st-renzel', createdDate: daysAgo(6), lastContact: daysAgo(2), notes: 'Referred by Olivia B.' },
@@ -68,6 +70,6 @@ export const sampleLeads = [
 
 export const sampleData = () => ({
   settings: structuredClone(defaultSettings),
-  members: structuredClone(sampleMembers),
-  leads: structuredClone(sampleLeads),
+  members: sampleMembers(),
+  leads: sampleLeads(),
 });

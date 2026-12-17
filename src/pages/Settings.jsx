@@ -4,6 +4,7 @@ import { defaultSettings } from '../sampleData.js';
 import PageHeader from '../components/PageHeader.jsx';
 import SettingsList from '../components/SettingsList.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
+import { localDate } from '../utils.js';
 
 const STAGE_TYPES = [
   { value: 'open', label: 'In progress' },
@@ -19,25 +20,31 @@ const COLOURS = [
 ];
 
 export default function Settings() {
-  const { data, updateSettings, importData, resetToSample, clearAll } = useStore();
+  const { data, updateSettings, importData, resetToSample, clearAll, exportData, notify } = useStore();
   const s = data.settings;
   const fileRef = useRef(null);
   const [confirm, setConfirm] = useState(null); // 'sample' | 'clear' | { import: data }
-  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const flash = notify;
 
-  const flash = (text) => {
-    setMessage(text);
-    setTimeout(() => setMessage(''), 4000);
-  };
-
-  const exportData = () => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `kwc-dashboard-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const download = async () => {
+    setBusy(true);
+    try {
+      const all = await exportData();
+      const blob = new Blob([JSON.stringify(all, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `kwc-dashboard-backup-${localDate()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      notify(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const onFile = async (e) => {
@@ -53,18 +60,25 @@ export default function Settings() {
     }
   };
 
-  const runConfirm = () => {
-    if (confirm === 'sample') { resetToSample(); flash('Sample data restored.'); }
-    else if (confirm === 'clear') { clearAll(); flash('All data deleted.'); }
-    else if (confirm?.import) { importData(confirm.import); flash('Backup restored.'); }
+  const runConfirm = async () => {
+    const action = confirm;
     setConfirm(null);
+    setBusy(true);
+    try {
+      if (action === 'sample') { await resetToSample(); flash('Sample data restored.'); }
+      else if (action === 'clear') { await clearAll(); flash('All data deleted.'); }
+      else if (action?.import) { await importData(action.import); flash('Backup restored.'); }
+    } catch (err) {
+      notify(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <>
       <PageHeader eyebrow="Admin" title="Settings" subtitle="Everything in the dashboard can be changed here. Changes save automatically." />
 
-      {message && <div className="toast">{message}</div>}
 
       <section className="grid-2">
         <div className="card settings-card">
@@ -154,7 +168,7 @@ export default function Settings() {
         <SettingsList
           listKey="staff"
           title="Staff"
-          help="People who can own a lead."
+          help="People who can own a lead. In Team, link each login to one of these names."
           itemLabel="staff member"
           usedBy="leads"
           blank={{ name: '' }}
@@ -164,14 +178,14 @@ export default function Settings() {
         <div className="card settings-card">
           <div className="label">Data</div>
           <p className="muted small">
-            Data is saved in this browser on this device. Download a backup regularly, and use it to move your data to another computer.
+            Everyone shares the same data, saved in your Cloudflare database. Download a backup now and then to keep a copy. Team logins aren't included in backups.
           </p>
           <div className="button-stack">
-            <button className="btn btn-navy" onClick={exportData}>Download backup</button>
-            <button className="btn btn-outline" onClick={() => fileRef.current?.click()}>Restore from backup</button>
+            <button className="btn btn-navy" disabled={busy} onClick={download}>Download backup</button>
+            <button className="btn btn-outline" disabled={busy} onClick={() => fileRef.current?.click()}>Restore from backup</button>
             <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={onFile} />
-            <button className="btn btn-outline" onClick={() => setConfirm('sample')}>Reset to sample data</button>
-            <button className="btn btn-danger" onClick={() => setConfirm('clear')}>Delete all data</button>
+            <button className="btn btn-outline" disabled={busy} onClick={() => setConfirm('sample')}>Reset to sample data</button>
+            <button className="btn btn-danger" disabled={busy} onClick={() => setConfirm('clear')}>Delete all data</button>
           </div>
         </div>
       </section>
@@ -181,8 +195,8 @@ export default function Settings() {
           title={confirm === 'clear' ? 'Delete all data?' : confirm === 'sample' ? 'Reset to sample data?' : 'Restore this backup?'}
           message={
             confirm === 'clear'
-              ? 'Every member, lead and setting list will be deleted. Download a backup first if you might need it.'
-              : 'This replaces everything currently in the dashboard. Download a backup first if you might need it.'
+              ? 'Every member, lead and setting list will be deleted for everyone. Team logins stay. Download a backup first if you might need it.'
+              : 'This replaces all members, leads and settings for everyone. Team logins stay. Download a backup first if you might need it.'
           }
           confirmLabel={confirm === 'clear' ? 'Delete everything' : 'Replace'}
           onConfirm={runConfirm}
