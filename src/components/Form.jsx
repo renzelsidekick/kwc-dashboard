@@ -9,7 +9,7 @@ export function FormFields({ fields, value, onChange }) {
         const v = value[f.key] ?? '';
         let input;
         if (f.type === 'textarea') {
-          input = <textarea id={id} rows={3} value={v} onChange={(e) => set(f.key, e.target.value)} />;
+          input = <textarea id={id} rows={f.rows || 3} value={v} onChange={(e) => set(f.key, e.target.value)} />;
         } else if (f.type === 'select') {
           input = (
             <select id={id} value={v} required={f.required} onChange={(e) => set(f.key, e.target.value)}>
@@ -42,6 +42,7 @@ export function FormFields({ fields, value, onChange }) {
           <div className={`field ${f.full ? 'full' : ''}`} key={f.key}>
             <label className="label" htmlFor={id}>{f.label}{f.required && ' *'}</label>
             {input}
+            {f.help && <span className="muted small">{f.help}</span>}
           </div>
         );
       })}

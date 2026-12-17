@@ -274,11 +274,11 @@ export function StoreProvider({ children }) {
       },
       deleteSettingItem(listKey, id, replacementId = '') {
         const ref = REFERENCES[listKey];
-        setData((d) => ({
-          ...d,
-          settings: { ...d.settings, [listKey]: d.settings[listKey].filter((x) => x.id !== id) },
-          [ref.collection]: d[ref.collection].map((r) => (r[ref.field] === id ? { ...r, [ref.field]: replacementId } : r)),
-        }));
+        setData((d) => {
+          const next = { ...d, settings: { ...d.settings, [listKey]: d.settings[listKey].filter((x) => x.id !== id) } };
+          if (ref) next[ref.collection] = d[ref.collection].map((r) => (r[ref.field] === id ? { ...r, [ref.field]: replacementId } : r));
+          return next;
+        });
         return track(async () => {
           // make sure any queued settings change is saved first
           if (settingsTimer.current) {
@@ -321,7 +321,7 @@ export function StoreProvider({ children }) {
   );
 
   const perms = user?.permissions ?? {};
-  const value = { status, user, data, perms, isAdmin: user?.role === 'admin', adminSet, toast, notify, ...actions };
+  const value = { status, user, data, perms, isAdmin: user?.role === 'admin', adminSet, toast, notify, handleError, ...actions };
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
 

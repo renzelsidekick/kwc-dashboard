@@ -9,18 +9,21 @@ import Account from './pages/Account.jsx';
 import SignIn from './pages/SignIn.jsx';
 import Connect from './pages/Connect.jsx';
 import Activity from './pages/Activity.jsx';
+import RedFlags from './pages/RedFlags.jsx';
 
 const PAGES = [
   { id: 'overview', label: 'Overview', icon: '◎', Component: Overview, allowed: (p) => p.overview === 'view' },
   { id: 'pipeline', label: 'Pipeline', icon: '▤', Component: Pipeline, allowed: (p) => p.pipeline !== 'none' },
   { id: 'members', label: 'Members', icon: '☺', Component: Members, allowed: (p) => p.members !== 'none' },
+  { id: 'redflags', label: 'Red flags', icon: '⚐', Component: RedFlags, allowed: (p) => !!p.redflags && p.redflags !== 'none' },
   { id: 'team', label: 'Team', icon: '⚑', Component: Team, admin: true },
   { id: 'activity', label: 'Activity', icon: '☰', Component: Activity, admin: true },
   { id: 'settings', label: 'Settings', icon: '⚙', Component: Settings, admin: true },
   { id: 'account', label: 'My account', icon: '●', Component: Account, allowed: () => true },
 ];
 
-const hashPage = () => window.location.hash.replace(/^#\/?/, '');
+// #/redflags/clients opens the Red flags page on its Clients tab
+const hashPage = () => window.location.hash.replace(/^#\/?/, '').split('/')[0];
 
 function Toast() {
   const { toast } = useStore();

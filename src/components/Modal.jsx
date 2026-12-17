@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-export default function Modal({ title, onClose, children, footer }) {
+export default function Modal({ title, onClose, children, footer, wide = false }) {
   const ref = useRef(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -23,7 +23,7 @@ export default function Modal({ title, onClose, children, footer }) {
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
+      <div className={`modal ${wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
         <div className="modal-head">
           <h2 className="title-italic">{title}</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close">×</button>
@@ -35,7 +35,7 @@ export default function Modal({ title, onClose, children, footer }) {
   );
 }
 
-export function ConfirmDialog({ title = 'Are you sure?', message, confirmLabel = 'Delete', onConfirm, onCancel, children }) {
+export function ConfirmDialog({ title = 'Are you sure?', message, confirmLabel = 'Delete', confirmClass = 'btn-danger', onConfirm, onCancel, children }) {
   return (
     <Modal
       title={title}
@@ -43,7 +43,7 @@ export function ConfirmDialog({ title = 'Are you sure?', message, confirmLabel =
       footer={
         <>
           <button className="btn btn-ghost" onClick={onCancel}>Cancel</button>
-          <button className="btn btn-danger" onClick={onConfirm}>{confirmLabel}</button>
+          <button className={`btn ${confirmClass}`} onClick={onConfirm}>{confirmLabel}</button>
         </>
       }
     >

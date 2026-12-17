@@ -7,10 +7,13 @@
 //   Sessions  who is signed in
 //   Records   members and leads (one row each)
 //   Meta      settings
+//   Log       activity log
+//   RF Weeks, RF Clients, RF Follow-ups   the red flag report
 // Tabs are created automatically the first time they're needed.
 
 import { REFERENCES, SETTINGS_LISTS, cleanRecord, cleanSettings, emptyData, newId, normalise } from '../src/dataShape.js';
 import { sampleData } from '../src/sampleData.js';
+import { MAX_WEEKS, addDays, cleanClients, cleanFollow, displayName, isDay, weekLabel } from '../src/redflag/logic.js';
 
 /* global SpreadsheetApp, PropertiesService, LockService, Utilities, ContentService */
 
@@ -26,6 +29,10 @@ const TABS = {
   Records: ['kind', 'id', 'data', 'updated_at'],
   Meta: ['key', 'value'],
   Log: ['time', 'username', 'action', 'details'],
+  // Weeks are stored as "w2026-12-08" so Google Sheets doesn't turn them into dates.
+  'RF Weeks': ['week', 'data', 'updated_at'],
+  'RF Clients': ['id', 'week', 'data'],
+  'RF Follow-ups': ['id', 'week', 'data', 'updated_at'],
 };
 
 class HttpError extends Error {
@@ -123,18 +130,21 @@ const normaliseUsername = (u) => String(u || '').trim().toLowerCase();
 const validUsername = (u) => /^[a-z0-9._@+-]{3,60}$/.test(u);
 
 // ---------- Permissions ----------
-const DEFAULT_PERMISSIONS = { overview: 'view', pipeline: 'edit', members: 'view', leadScope: 'all', contactDetails: true };
+const DEFAULT_PERMISSIONS = { overview: 'view', pipeline: 'edit', members: 'view', redflags: 'none', leadScope: 'all', contactDetails: true };
 const pick = (v, allowed, fallback) => (allowed.includes(v) ? v : fallback);
 function cleanPermissions(p = {}) {
   return {
     overview: pick(p.overview, ['view', 'none'], DEFAULT_PERMISSIONS.overview),
     pipeline: pick(p.pipeline, ['edit', 'view', 'none'], DEFAULT_PERMISSIONS.pipeline),
     members: pick(p.members, ['edit', 'view', 'none'], DEFAULT_PERMISSIONS.members),
+    // edit: upload reports, remove clients, delete weeks and record follow-ups
+    // followup: record follow-ups only
+    redflags: pick(p.redflags, ['edit', 'followup', 'view', 'none'], DEFAULT_PERMISSIONS.redflags),
     leadScope: pick(p.leadScope, ['all', 'own'], DEFAULT_PERMISSIONS.leadScope),
     contactDetails: p.contactDetails === undefined ? true : !!p.contactDetails,
   };
 }
-const ALL = { overview: 'view', pipeline: 'edit', members: 'edit', leadScope: 'all', contactDetails: true };
+const ALL = { overview: 'view', pipeline: 'edit', members: 'edit', redflags: 'edit', leadScope: 'all', contactDetails: true };
 const permsOf = (u) => (u.role === 'admin' ? { ...ALL } : cleanPermissions(u.permissions));
 const AREA = { leads: 'pipeline', members: 'members' };
 const canRead = (p, kind) => p[AREA[kind]] !== 'none';
@@ -199,7 +209,7 @@ function endSessions(userId, exceptHash = '') {
 // ---------- Settings and records ----------
 function getSettings() {
   const row = readAll('Meta').find((r) => r.key === 'settings');
-  return row ? JSON.parse(row.value) : null;
+  return row ? cleanSettings(JSON.parse(row.value)) : null;
 }
 function saveSettings(settings) {
   const row = readAll('Meta').find((r) => r.key === 'settings');
@@ -268,6 +278,168 @@ function readLog(limit = 300) {
     .getValues()
     .reverse()
     .map(([time, username, action, details]) => ({ time: time instanceof Date ? time.getTime() : Number(new Date(time)), username: String(username), action: String(action), details: String(details) }));
+}
+
+// ---------- Red flag report ----------
+const RF_WEEKS = 'RF Weeks';
+const RF_CLIENTS = 'RF Clients';
+const RF_FOLLOW = 'RF Follow-ups';
+const wk = (start) => 'w' + start;
+const unwk = (w) => String(w).replace(/^w/, '');
+const parseJson = (text, fallback) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return fallback;
+  }
+};
+const RF_LEVEL = { none: 0, view: 1, followup: 2, edit: 3 };
+const rfCan = (p, level) => RF_LEVEL[p.redflags] >= RF_LEVEL[level];
+const requireRf = (p, level, message) => !rfCan(p, level) && fail(403, message);
+
+function rfWeekRows() {
+  return readAll(RF_WEEKS)
+    .map((r) => ({ ...parseJson(r.data, {}), _row: r._row, start: unwk(r.week) }))
+    .filter((w) => isDay(w.start))
+    .sort((a, b) => b.start.localeCompare(a.start));
+}
+const rfClientRows = () => readAll(RF_CLIENTS).map((r) => ({ ...r, w: unwk(r.week) }));
+const rfFollowRows = () => readAll(RF_FOLLOW).map((r) => ({ ...r, w: unwk(r.week) }));
+
+function rfData(p, wanted) {
+  const weeks = rfWeekRows();
+  const clientsByWeek = {};
+  rfClientRows().forEach((r) => {
+    const c = parseJson(r.data, null);
+    if (c) (clientsByWeek[r.w] = clientsByWeek[r.w] || []).push(c);
+  });
+  const follow = {};
+  rfFollowRows().forEach((r) => {
+    const key = String(r.id).slice(String(r.week).length + 1);
+    (follow[r.w] = follow[r.w] || {})[key] = parseJson(r.data, {});
+  });
+  const week = weeks.some((w) => w.start === wanted) ? wanted : weeks[0]?.start || '';
+  let clients = clientsByWeek[week] || [];
+  if (!p.contactDetails) clients = clients.map((c) => ({ ...c, phone: '', email: '', _contactsHidden: true }));
+  return {
+    week,
+    weeks: weeks.map((w) => ({
+      start: w.start,
+      end: addDays(w.start, 6),
+      file: String(w.file || ''),
+      importedAt: Number(w.importedAt) || 0,
+      importedBy: String(w.importedBy || ''),
+      total: Number(w.total) || 0,
+      groups: w.groups && typeof w.groups === 'object' ? w.groups : {},
+      // every client of every week, briefly, for streaks and history
+      index: (clientsByWeek[w.start] || []).map((c) => [c.key, c.lastVisit || '']),
+    })),
+    clients,
+    follow,
+  };
+}
+
+function cleanGroups(g) {
+  const out = {};
+  if (g && typeof g === 'object') {
+    Object.keys(g)
+      .slice(0, 200)
+      .forEach((k) => (out[String(k).slice(0, 200)] = Math.max(0, Number(g[k]) || 0)));
+  }
+  return out;
+}
+
+// Save one week's list, replacing that week if it was loaded before.
+// follow (optional, from the KWC Hub transfer) is { clientKey: follow-up }.
+function rfImportWeek(user, req) {
+  const start = String(req.week || '');
+  if (!isDay(start)) fail(400, 'That report has no valid week.');
+  const clients = cleanClients(req.clients);
+  if (!clients.length) fail(400, 'That report has no clients in it.');
+  const now = Date.now();
+  return withLock(() => {
+    const weeks = rfWeekRows();
+    const existing = weeks.find((w) => w.start === start);
+    if (!existing && weeks.length >= MAX_WEEKS && start < weeks[MAX_WEEKS - 1].start) {
+      fail(400, `The dashboard keeps the newest ${MAX_WEEKS} weeks, and that week is older than all of them.`);
+    }
+    const info = {
+      file: String(req.file || '').slice(0, 200),
+      importedAt: now,
+      importedBy: user.username,
+      total: Math.max(0, Number(req.total) || 0),
+      groups: cleanGroups(req.groups),
+    };
+    writeRow(RF_WEEKS, { _row: existing?._row, week: wk(start), data: JSON.stringify(info), updated_at: now });
+
+    // keep the newest weeks only
+    const keepWeeks = new Set([start, ...weeks.map((w) => w.start)].sort().reverse().slice(0, MAX_WEEKS));
+    const dropped = weeks.filter((w) => !keepWeeks.has(w.start));
+    if (dropped.length) deleteRows(RF_WEEKS, dropped);
+
+    const otherClients = rfClientRows().filter((r) => r.w !== start && keepWeeks.has(r.w));
+    const newRows = clients.map((c) => ({ id: `${wk(start)}|${c.key}`, week: wk(start), data: JSON.stringify(c) }));
+    replaceAllRows(RF_CLIENTS, [...otherClients, ...newRows]);
+
+    const incoming = req.follow && typeof req.follow === 'object' ? req.follow : null;
+    const follows = rfFollowRows();
+    if (incoming || follows.some((r) => !keepWeeks.has(r.w))) {
+      const keys = new Set(clients.map((c) => c.key));
+      const kept = follows.filter((r) => keepWeeks.has(r.w) && !(incoming && r.w === start && incoming[String(r.id).slice(wk(start).length + 1)]));
+      const added = incoming
+        ? Object.keys(incoming)
+            .filter((k) => keys.has(k))
+            .map((k) => ({ id: `${wk(start)}|${k}`, week: wk(start), data: JSON.stringify(cleanFollow(incoming[k])), updated_at: now }))
+        : [];
+      replaceAllRows(RF_FOLLOW, [...kept, ...added]);
+    }
+    const label = weekLabel({ start, end: addDays(start, 6) });
+    log(user.username, `${existing ? 'Replaced' : 'Uploaded'} red flag report`, `${label}: ${clients.length} clients${incoming ? ' (from KWC Hub)' : ''}`);
+    return { week: start, replaced: !!existing, count: clients.length, dropped: dropped.map((w) => w.start) };
+  });
+}
+
+function rfDeleteWeek(user, req) {
+  const start = String(req.week || '');
+  return withLock(() => {
+    const row = rfWeekRows().find((w) => w.start === start);
+    if (!row) return { ok: true };
+    deleteRows(RF_WEEKS, [row]);
+    replaceAllRows(RF_CLIENTS, rfClientRows().filter((r) => r.w !== start));
+    replaceAllRows(RF_FOLLOW, rfFollowRows().filter((r) => r.w !== start));
+    log(user.username, 'Deleted red flag week', weekLabel({ start, end: addDays(start, 6) }));
+    return { ok: true };
+  });
+}
+
+const FOLLOW_FIELDS = ['sms', 'email', 'call', 'outcome', 'outcomeName', 'note'];
+function rfSaveFollow(user, p, req) {
+  const start = String(req.week || '');
+  const key = String(req.key || '');
+  const patch = req.patch && typeof req.patch === 'object' ? req.patch : {};
+  if ('removed' in patch) requireRf(p, 'edit', 'You can record follow-ups, but not take clients off the list.');
+  return withLock(() => {
+    const clientRow = rfClientRows().find((r) => r.id === `${wk(start)}|${key}`);
+    if (!clientRow) fail(404, 'That client is no longer on this week’s list. Refresh the page.');
+    const client = parseJson(clientRow.data, {});
+    const row = rfFollowRows().find((r) => r.id === `${wk(start)}|${key}`);
+    const before = cleanFollow(row ? parseJson(row.data, {}) : {});
+    const next = { ...before };
+    [...FOLLOW_FIELDS, 'removed'].forEach((f) => f in patch && (next[f] = patch[f]));
+    const follow = cleanFollow({ ...next, at: new Date().toISOString(), by: user.username });
+    writeRow(RF_FOLLOW, { _row: row?._row, id: `${wk(start)}|${key}`, week: wk(start), data: JSON.stringify(follow), updated_at: Date.now() });
+    const changes = [];
+    ['sms', 'email', 'call'].forEach((ch) => {
+      if (follow[ch] && !before[ch]) changes.push({ sms: 'SMS sent', email: 'Email sent', call: 'Called' }[ch]);
+      if (!follow[ch] && before[ch]) changes.push({ sms: 'SMS sent', email: 'Email sent', call: 'Called' }[ch] + ' cleared');
+    });
+    if (follow.outcome !== before.outcome) changes.push(`Outcome: ${follow.outcomeName || 'not recorded'}`);
+    if (follow.note !== before.note) changes.push('Note');
+    if (follow.removed && !before.removed) changes.push('Removed from the list');
+    if (!follow.removed && before.removed) changes.push('Put back on the list');
+    if (changes.length) log(user.username, 'Red flag follow-up', `${displayName(client)} (week of ${start}): ${changes.join(', ')}`);
+    return { follow };
+  });
 }
 
 // ---------- Actions ----------
@@ -403,6 +575,23 @@ function handle(req) {
         return { ok: true };
       });
     }
+
+    case 'rfData':
+      requireRf(p, 'view', 'You do not have access to the red flag report.');
+      return rfData(p, String(req.week || ''));
+
+    case 'rfImportWeek':
+      requireRf(p, 'edit', 'You can view the red flag report, but not upload to it.');
+      if (req.follow && user.role !== 'admin') fail(403, 'Only an admin can transfer follow-ups.');
+      return rfImportWeek(user, req);
+
+    case 'rfDeleteWeek':
+      requireRf(p, 'edit', 'You can view the red flag report, but not delete weeks.');
+      return rfDeleteWeek(user, req);
+
+    case 'rfSaveFollow':
+      requireRf(p, 'followup', 'You can view the red flag report, but not record follow-ups.');
+      return rfSaveFollow(user, p, req);
   }
 
   // --- Admin only ---
@@ -424,7 +613,7 @@ function handle(req) {
         const replacement = settings[req.listKey].some((x) => x.id === req.replacementId) ? req.replacementId : '';
         saveSettings(settings);
         const ref = REFERENCES[req.listKey];
-        readAll('Records')
+        if (ref) readAll('Records')
           .filter((r) => r.kind === ref.collection)
           .forEach((r) => {
             const rec = JSON.parse(r.data);

@@ -9,7 +9,14 @@ const AREA_LEVELS = [
   { value: 'none', label: 'Hidden' },
 ];
 
-const DEFAULT_PERMS = { overview: 'view', pipeline: 'edit', members: 'view', leadScope: 'all', contactDetails: true };
+const DEFAULT_PERMS = { overview: 'view', pipeline: 'edit', members: 'view', redflags: 'none', leadScope: 'all', contactDetails: true };
+
+const RF_LEVELS = [
+  { value: 'edit', label: 'Upload reports and follow up' },
+  { value: 'followup', label: 'Follow up only' },
+  { value: 'view', label: 'View only' },
+  { value: 'none', label: 'Hidden' },
+];
 
 // Plain-English summary of what someone can see.
 export function describeAccess(u, staff = []) {
@@ -20,6 +27,7 @@ export function describeAccess(u, staff = []) {
     `Overview: ${p.overview === 'view' ? 'Visible' : 'Hidden'}`,
     `Pipeline: ${level(p.pipeline)}`,
     `Members: ${level(p.members)}`,
+    `Red flags: ${RF_LEVELS.find((x) => x.value === (p.redflags || 'none'))?.label}`,
   ];
   if (p.pipeline !== 'none') {
     lines.push(
@@ -160,6 +168,12 @@ function PersonEditor({ person, staff, onClose, onSaved, onDelete, isSelf }) {
                 <label className="label" htmlFor="p-members">Members</label>
                 <select id="p-members" value={p.members} onChange={(e) => setPerm('members', e.target.value)}>
                   {AREA_LEVELS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label className="label" htmlFor="p-redflags">Red flag report</label>
+                <select id="p-redflags" value={p.redflags || 'none'} onChange={(e) => setPerm('redflags', e.target.value)}>
+                  {RF_LEVELS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
                 </select>
               </div>
               <div className="field">

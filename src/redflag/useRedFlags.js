@@ -1,0 +1,170 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { call, useStore } from '../store.jsx';
+import { addDays, contacted, diffDays, statusOf } from './logic.js';
+
+const REFRESH_MS = 60000;
+
+// Loads the red flag report from the Google Sheet and keeps it fresh.
+export function useRedFlags() {
+  const { handleError, notify } = useStore();
+  const [state, setState] = useState({ status: 'loading', week: '', weeks: [], clients: [], follow: {} });
+  const pending = useRef(0);
+  const wantedWeek = useRef('');
+
+  const load = useCallback(async (week = wantedWeek.current) => {
+    wantedWeek.current = week;
+    const d = await call('rfData', { week });
+    // ignore an answer for a week that is no longer picked
+    if (week !== wantedWeek.current) return;
+    setState({ status: 'ready', week: d.week, weeks: d.weeks || [], clients: d.clients || [], follow: d.follow || {} });
+  }, []);
+
+  const fail = useCallback(
+    async (err) => {
+      if (err.status === 401) return handleError(err);
+      notify(err.message, 'error');
+      try {
+        await load();
+      } catch {
+        /* keep what we have */
+      }
+      return undefined;
+    },
+    [handleError, load, notify]
+  );
+
+  useEffect(() => {
+    load('').catch((err) => {
+      setState((s) => ({ ...s, status: 'error', error: err.message }));
+      if (err.status === 401) handleError(err);
+    });
+  }, [load, handleError]);
+
+  // see other people's changes
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState !== 'visible' || pending.current > 0) return;
+      load().catch((err) => err.status === 401 && handleError(err));
+    };
+    const timer = setInterval(refresh, REFRESH_MS);
+    window.addEventListener('focus', refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [load, handleError]);
+
+  const track = useCallback(
+    async (fn) => {
+      pending.current += 1;
+      try {
+        return await fn();
+      } catch (err) {
+        await fail(err);
+        return undefined;
+      } finally {
+        pending.current -= 1;
+      }
+    },
+    [fail]
+  );
+
+  const actions = useMemo(
+    () => ({
+      pickWeek(week) {
+        setState((s) => ({ ...s, week, clients: [], status: 'switching' }));
+        return load(week).catch(fail);
+      },
+      reload: () => track(() => load()),
+      saveFollow(week, key, patch) {
+        setState((s) => {
+          const wk = s.follow[week] || {};
+          return { ...s, follow: { ...s.follow, [week]: { ...wk, [key]: { ...wk[key], ...patch } } } };
+        });
+        return track(async () => {
+          const r = await call('rfSaveFollow', { week, key, patch });
+          setState((s) => (s.week === week ? { ...s, follow: { ...s.follow, [week]: { ...(s.follow[week] || {}), [key]: r.follow } } } : s));
+          return r.follow;
+        });
+      },
+      async importWeek(payload) {
+        pending.current += 1;
+        try {
+          const r = await call('rfImportWeek', payload);
+          await load(payload.week);
+          return r;
+        } finally {
+          pending.current -= 1;
+        }
+      },
+      deleteWeek(week) {
+        return track(async () => {
+          await call('rfDeleteWeek', { week });
+          await load(wantedWeek.current === week ? '' : wantedWeek.current);
+        });
+      },
+      // for the KWC Hub transfer: no reload between weeks
+      importQuietly: (payload) => call('rfImportWeek', payload),
+      loadWeek: (week) => load(week),
+    }),
+    [fail, load, track]
+  );
+
+  return { ...state, ...actions };
+}
+
+// Adds status, days away, streak and "new to the list" to each client of the chosen week.
+export function enrichWeek({ week, weeks, clients, follow }) {
+  const info = weeks.find((w) => w.start === week);
+  if (!info) return null;
+  const keysOf = new Map(weeks.map((w) => [w.start, new Set(w.index.map(([k]) => k))]));
+  const fw = follow[week] || {};
+  const all = clients.map((c) => {
+    let streak = 1;
+    for (let k = 1; k < 52; k++) {
+      const prev = keysOf.get(addDays(week, -7 * k));
+      if (!prev || !prev.has(c.key)) break;
+      streak++;
+    }
+    const status = statusOf(c, info.end);
+    return {
+      ...c,
+      status,
+      days: c.lastVisit ? diffDays(c.lastVisit, info.end) : null,
+      streak,
+      isNew: keysOf.has(addDays(week, -7)) && streak === 1,
+      follow: fw[c.key] || {},
+    };
+  });
+  return {
+    info,
+    all,
+    live: all.filter((c) => !c.follow.removed),
+    removed: all.filter((c) => c.follow.removed),
+    prev: weeks.find((w) => w.start === addDays(week, -7)) || null,
+  };
+}
+
+// Counts for one week from the short index (used by History).
+export function weekCounts(w, follow) {
+  const fw = follow[w.start] || {};
+  const out = { total: 0, away: 0, back: 0, none: 0, contacted: 0 };
+  w.index.forEach(([key, lastVisit]) => {
+    const f = fw[key] || {};
+    if (f.removed) return;
+    out.total++;
+    out[statusOf({ lastVisit }, w.end)]++;
+    if (contacted(f)) out.contacted++;
+  });
+  return out;
+}
+
+// The most recent earlier week this client was contacted.
+export function lastContact(weeks, follow, week, key) {
+  for (const w of weeks) {
+    if (w.start >= week) continue;
+    const f = (follow[w.start] || {})[key];
+    if (contacted(f)) return { week: w.start, follow: f };
+  }
+  return null;
+}

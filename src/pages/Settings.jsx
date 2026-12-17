@@ -5,6 +5,13 @@ import PageHeader from '../components/PageHeader.jsx';
 import SettingsList from '../components/SettingsList.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
 import { localDate } from '../utils.js';
+import { PLACEHOLDERS, TEMPLATE_FOR } from '../redflag/logic.js';
+
+const CHANNEL_OPTIONS = [
+  { value: 'sms', label: 'SMS' },
+  { value: 'email', label: 'Email' },
+];
+const PLACEHOLDER_HELP = `Words in curly brackets are filled in for each client: ${PLACEHOLDERS.map(([k, label]) => `{${k}} ${label.toLowerCase()}`).join(', ')}.`;
 
 const STAGE_TYPES = [
   { value: 'open', label: 'In progress' },
@@ -96,6 +103,10 @@ export default function Settings() {
               <label className="label" htmlFor="currency">Currency code</label>
               <input id="currency" maxLength={3} value={s.currency} onChange={(e) => updateSettings({ currency: e.target.value.toUpperCase() })} />
             </div>
+            <div className="field">
+              <label className="label" htmlFor="rfSender">Name used in red flag messages</label>
+              <input id="rfSender" value={s.rfSender || ''} placeholder="Leave blank to use each person's own name" onChange={(e) => updateSettings({ rfSender: e.target.value })} />
+            </div>
           </div>
         </div>
 
@@ -175,10 +186,38 @@ export default function Settings() {
           fields={[{ key: 'name', label: 'Name', required: true }]}
         />
 
+        <SettingsList
+          listKey="rfTemplates"
+          title="Red flag message templates"
+          help="The SMS and email messages offered for each client on the Red flags page. The best match for the client's situation is offered first."
+          itemLabel="template"
+          blank={{ name: '', channel: 'sms', for: 'away', subject: '', body: '' }}
+          fields={[
+            { key: 'name', label: 'Name', required: true },
+            { key: 'channel', label: 'Sent by', type: 'select', options: CHANNEL_OPTIONS, required: true },
+            { key: 'for', label: 'Best for', type: 'select', options: TEMPLATE_FOR, required: true },
+            { key: 'subject', label: 'Email subject (emails only)' },
+            { key: 'body', label: 'Message', type: 'textarea', rows: 8, required: true, full: true, help: PLACEHOLDER_HELP },
+          ]}
+          describe={(x) => `${x.channel === 'email' ? 'Email' : 'SMS'} · ${TEMPLATE_FOR.find((t) => t.value === x.for)?.label}`}
+        />
+        <SettingsList
+          listKey="rfOutcomes"
+          title="Red flag follow-up outcomes"
+          help="What happened after you followed a client up. Outcomes marked as good count as Replied or booked."
+          itemLabel="outcome"
+          blank={{ name: '', good: false }}
+          fields={[
+            { key: 'name', label: 'Name', required: true },
+            { key: 'good', label: 'Counts as good', type: 'checkbox', checkLabel: 'Counts as replied or booked' },
+          ]}
+          describe={(x) => (x.good ? 'Counts as replied or booked' : 'Still waiting')}
+        />
+
         <div className="card settings-card">
           <div className="label">Data</div>
           <p className="muted small">
-            Everyone shares the same data, saved in your Cloudflare database. Download a backup now and then to keep a copy. Team logins aren't included in backups.
+            Everyone shares the same data, saved in your Google Sheet. Download a backup now and then to keep a copy. Team logins and the red flag report aren't included in backups (the red flag report stays in its own tabs in the Google Sheet).
           </p>
           <div className="button-stack">
             <button className="btn btn-navy" disabled={busy} onClick={download}>Download backup</button>

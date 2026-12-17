@@ -14,12 +14,18 @@ It works like KWC Hub: the website runs free on **GitHub Pages**, and all data i
   It only counts what that person is allowed to see.
 - **Pipeline**: drag-and-drop board. Add, edit, move and delete leads. Won leads can be added to Members in one click.
 - **Members**: searchable, sortable table. Add, edit and delete members.
+- **Red flags**: upload the Monday "KWC Zero Sessions Red Flag" Excel. The Excel is read in the browser and the client list
+  is saved to the **RF Weeks**, **RF Clients** and **RF Follow-ups** tabs of the Sheet (never to GitHub).
+  Overview by membership, class type and time away; a searchable client list with Excel download; SMS / email / call ticks,
+  outcomes and notes per client; copy-ready messages from templates; History of the newest 26 weeks.
+  Admins can bring the weeks over from KWC Hub once (History → Move the report over from KWC Hub).
 - **Team** (admin): add people with a username and temporary password, and choose for each person:
   Overview shown or hidden; Pipeline and Members as view and edit, view only, or hidden;
+  Red flags as upload and follow up, follow up only, view only, or hidden;
   all leads or only their own; whether they see emails and phone numbers. Turn accounts off or remove them.
 - **Activity** (admin): who signed in (and failed to), and who added, edited or deleted what. Also in the **Log** tab of the Sheet.
 - **Settings** (admin): studio name, brand colours, stages, membership types and prices, member statuses,
-  lead sources and staff. Backup, restore, reset to sample data, delete all data.
+  lead sources, staff, red flag message templates and follow-up outcomes. Backup, restore, reset to sample data, delete all data.
 - **My account**: change your own password, sign out.
 
 The Google Sheet checks every permission, so hidden data is never sent to someone who can't see it.
@@ -53,7 +59,8 @@ Every push to `main` builds the site and publishes it with GitHub Actions
 
 ## Security
 
-- The code is public, but it holds no studio data, URL secrets or passwords.
+- The code is public, but it holds no studio data, URL secrets or passwords. Never commit a red flag Excel file.
+- The Excel reader is SheetJS 0.18.5 (the same one KWC Hub uses). Only open red flag files exported from Mindbody.
 - Each person has their own username and password. After 8 wrong passwords that account locks for 15 minutes.
 - Sign-ins last 30 days on a device. Changing a password or turning someone off signs them out everywhere.
 - Only the admin can see Team, Activity and Settings.

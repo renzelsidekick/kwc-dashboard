@@ -58,7 +58,7 @@ export default function SettingsList({ listKey, title, help, itemLabel, fields, 
       {deleting && (
         <ConfirmDialog
           title={`Delete "${deleting.name}"?`}
-          message={usage ? `${usage} ${usedBy} currently use this ${itemLabel}. Choose what they should change to:` : `No ${usedBy} use this ${itemLabel}.`}
+          message={!usedBy ? `This ${itemLabel} will be removed. This can't be undone.` : usage ? `${usage} ${usedBy} currently use this ${itemLabel}. Choose what they should change to:` : `No ${usedBy} use this ${itemLabel}.`}
           onConfirm={() => { deleteSettingItem(listKey, deleting.id, replacement); setDeleting(null); }}
           onCancel={() => setDeleting(null)}
         >

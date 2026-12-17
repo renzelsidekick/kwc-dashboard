@@ -1,8 +1,11 @@
 // The shape of the dashboard's data, shared by the browser and the server.
 import { defaultSettings } from './sampleData.js';
 import { isHexColour } from './utils.js';
+import { DEFAULT_OUTCOMES, DEFAULT_TEMPLATES, TEMPLATE_FOR } from './redflag/logic.js';
 
-export const SETTINGS_LISTS = ['stages', 'membershipTypes', 'memberStatuses', 'leadSources', 'staff'];
+// Red flag lists start with KWC's templates and outcomes; everything else can start empty.
+const RF_LISTS = { rfTemplates: DEFAULT_TEMPLATES, rfOutcomes: DEFAULT_OUTCOMES };
+export const SETTINGS_LISTS = ['stages', 'membershipTypes', 'memberStatuses', 'leadSources', 'staff', 'rfTemplates', 'rfOutcomes'];
 
 // Which records point at each settings list, so deleting a setting can tidy them up.
 export const REFERENCES = {
@@ -32,11 +35,26 @@ export function cleanSettings(s) {
     tagline: str(src.tagline ?? defaultSettings.tagline, 200),
     currency: str(src.currency ?? 'AUD', 3).toUpperCase(),
     brand,
+    rfSender: str(src.rfSender, 100),
   };
-  for (const key of SETTINGS_LISTS) out[key] = withIds(src[key], key);
+  for (const key of SETTINGS_LISTS) {
+    // older saved settings have no red flag lists yet: give them the defaults
+    const items = RF_LISTS[key] && !Array.isArray(src[key]) ? RF_LISTS[key] : src[key];
+    out[key] = withIds(items, key);
+  }
   out.stages = out.stages.map((x) => ({ ...x, type: ['open', 'won', 'lost'].includes(x.type) ? x.type : 'open' }));
   out.membershipTypes = out.membershipTypes.map((x) => ({ ...x, price: x.price === '' || x.price == null || isNaN(Number(x.price)) ? '' : Number(x.price) }));
   out.memberStatuses = out.memberStatuses.map((x) => ({ ...x, countsAsActive: !!x.countsAsActive }));
+  const forValues = TEMPLATE_FOR.map((x) => x.value);
+  out.rfTemplates = out.rfTemplates.map((x) => ({
+    id: x.id,
+    name: x.name,
+    channel: x.channel === 'email' ? 'email' : 'sms',
+    for: forValues.includes(x.for) ? x.for : 'any',
+    subject: str(x.subject, 300),
+    body: str(x.body, 5000),
+  }));
+  out.rfOutcomes = out.rfOutcomes.map((x) => ({ id: x.id, name: x.name, good: !!x.good }));
   return out;
 }
 
@@ -53,7 +71,7 @@ export function cleanRecord(kind, r) {
 
 export function emptyData() {
   const settings = cleanSettings({ ...defaultSettings });
-  for (const key of SETTINGS_LISTS) settings[key] = [];
+  for (const key of SETTINGS_LISTS) if (!RF_LISTS[key]) settings[key] = [];
   return { settings, members: [], leads: [] };
 }
 
