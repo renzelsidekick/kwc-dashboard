@@ -47,8 +47,8 @@ function Shell() {
   const page = pages.find((p) => p.id === hash) || pages[0];
 
   useEffect(() => {
-    document.title = `${page.label} · ${data.settings.studioName || 'Dashboard'}`;
-  }, [page, data.settings.studioName]);
+    document.title = data.settings.studioName || 'Dashboard';
+  }, [data.settings.studioName]);
 
   // Brand colours from Settings drive the whole theme.
   const { brand } = data.settings;
