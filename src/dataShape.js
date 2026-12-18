@@ -2,11 +2,11 @@
 import { defaultSettings } from './sampleData.js';
 import { isHexColour } from './utils.js';
 import { DEFAULT_OUTCOMES, DEFAULT_TEMPLATES, TEMPLATE_FOR } from './redflag/logic.js';
-import { DEFAULT_LEAD_TEMPLATES, DEFAULT_STAGE_TIMING } from './reminders.js';
+import { DEFAULT_LEAD_EMAILS, DEFAULT_LEAD_TEMPLATES, DEFAULT_REPLY_TEMPLATES, DEFAULT_STAGE_TIMING } from './reminders.js';
 
 // Red flag lists start with KWC's templates and outcomes; everything else can start empty.
-const RF_LISTS = { rfTemplates: DEFAULT_TEMPLATES, rfOutcomes: DEFAULT_OUTCOMES, leadTemplates: DEFAULT_LEAD_TEMPLATES };
-export const SETTINGS_LISTS = ['stages', 'membershipTypes', 'memberStatuses', 'leadSources', 'staff', 'rfTemplates', 'rfOutcomes', 'leadTemplates'];
+const RF_LISTS = { rfTemplates: DEFAULT_TEMPLATES, rfOutcomes: DEFAULT_OUTCOMES, leadTemplates: [...DEFAULT_LEAD_TEMPLATES, ...DEFAULT_LEAD_EMAILS], replyTemplates: DEFAULT_REPLY_TEMPLATES };
+export const SETTINGS_LISTS = ['stages', 'membershipTypes', 'memberStatuses', 'leadSources', 'staff', 'rfTemplates', 'rfOutcomes', 'leadTemplates', 'replyTemplates'];
 
 // Which records point at each settings list, so deleting a setting can tidy them up.
 export const REFERENCES = {
@@ -65,6 +65,13 @@ export function cleanSettings(s) {
     subject: str(x.subject, 300),
     body: str(x.body, 5000),
   }));
+  // templates added in later versions are added once to settings saved before them
+  out.templatesVersion = 2;
+  if ((Number(src.templatesVersion) || 1) < 2 && Array.isArray(src.leadTemplates)) {
+    const have = new Set(out.leadTemplates.map((x) => x.id));
+    out.leadTemplates = [...out.leadTemplates, ...DEFAULT_LEAD_EMAILS.filter((x) => !have.has(x.id))];
+  }
+  out.replyTemplates = out.replyTemplates.map((x) => ({ id: x.id, name: x.name, keywords: str(x.keywords, 1000), body: str(x.body, 5000) }));
   out.leadTemplates = out.leadTemplates.map((x) => ({
     id: x.id,
     name: x.name,
@@ -78,13 +85,13 @@ export function cleanSettings(s) {
 }
 
 const MEMBER_FIELDS = ['firstName', 'lastName', 'email', 'phone', 'membershipTypeId', 'statusId', 'joinDate', 'notes'];
-const LEAD_FIELDS = ['name', 'email', 'phone', 'stageId', 'sourceId', 'ownerId', 'createdDate', 'lastContact', 'lastReply', 'nextFollowUp', 'stageSince', 'notes'];
+const LEAD_FIELDS = ['name', 'email', 'phone', 'stageId', 'sourceId', 'ownerId', 'createdDate', 'lastContact', 'lastReply', 'latestReply', 'nextFollowUp', 'stageSince', 'notes'];
 export const RECORD_FIELDS = { members: MEMBER_FIELDS, leads: LEAD_FIELDS };
 
 // Keep only known fields, as text.
 export function cleanRecord(kind, r) {
   const out = { id: str(r?.id, 100) || newId(kind) };
-  for (const f of RECORD_FIELDS[kind]) out[f] = str(r?.[f], f === 'notes' ? 5000 : 300);
+  for (const f of RECORD_FIELDS[kind]) out[f] = str(r?.[f], f === 'notes' || f === 'latestReply' ? 5000 : 300);
   return out;
 }
 

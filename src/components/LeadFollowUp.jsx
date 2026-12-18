@@ -2,7 +2,7 @@ import { useState } from 'react';
 import Modal from './Modal.jsx';
 import { useStore, nameOf } from '../store.jsx';
 import { copyText } from '../redflag/copy.js';
-import { fillLeadTemplate, leadReminder, leadTemplatesFor } from '../reminders.js';
+import { fillLeadTemplate, leadReminder, leadTemplatesFor, matchReplyTemplate } from '../reminders.js';
 import { daysSince, formatDate, localDate } from '../utils.js';
 
 // Follow-up for one lead: reminder, quick actions and a copy-ready message.
@@ -27,15 +27,26 @@ export default function LeadFollowUp({ lead, onClose, onEdit }) {
   const subject = edited.subject ?? (t ? fillLeadTemplate(t.subject, lead, s, sender) : '');
   const reset = () => setEdited({ body: null, subject: null });
 
-  const update = (patch, message) => {
+  // responding to their latest reply
+  const replyTemplates = s.replyTemplates || [];
+  const [reply, setReply] = useState(lead.latestReply || '');
+  const [replyPick, setReplyPick] = useState('');
+  const [replyEdited, setReplyEdited] = useState(null);
+  const matched = matchReplyTemplate(replyTemplates, reply);
+  const rt = replyTemplates.find((x) => x.id === replyPick) || matched;
+  const response = replyEdited ?? (rt ? fillLeadTemplate(rt.body, lead, s, sender) : '');
+  const saveReply = () =>
+    update({ latestReply: reply.trim(), lastReply: localDate() }, `Saved ${lead.name.split(/\s+/)[0]}’s reply.`, true);
+
+  const update = (patch, message, stayOpen = false) => {
     saveRecord('leads', { ...lead, ...patch });
     notify(message);
-    onClose();
+    if (!stayOpen) onClose();
   };
-  const contactedToday = () => update({ lastContact: localDate(), nextFollowUp: '' }, `Marked ${lead.name} as contacted today.`);
-  const copy = (text, mark) =>
+  const contactedToday = (extra = {}) => update({ ...extra, lastContact: localDate(), nextFollowUp: '' }, `Marked ${lead.name} as contacted today.`);
+  const copy = (text, mark, extra) =>
     copyText(text).then(
-      () => (mark && canEdit ? contactedToday() : notify('Copied. Paste it into your message.')),
+      () => (mark && canEdit ? contactedToday(extra) : notify('Copied. Paste it into your message.')),
       () => setCopyBox(text)
     );
 
@@ -64,7 +75,7 @@ export default function LeadFollowUp({ lead, onClose, onEdit }) {
           <div className="rf-sec">
             <h4 className="label">Update</h4>
             <div className="rf-row">
-              <button type="button" className="btn btn-small btn-navy" onClick={contactedToday}>Contacted today</button>
+              <button type="button" className="btn btn-small btn-navy" onClick={() => contactedToday()}>Contacted today</button>
               <button type="button" className="btn btn-small btn-outline" onClick={() => update({ lastReply: localDate(), lastContact: localDate(), nextFollowUp: '' }, `Marked ${lead.name} as replied today.`)}>
                 They replied today
               </button>
@@ -83,6 +94,52 @@ export default function LeadFollowUp({ lead, onClose, onEdit }) {
             </div>
           </div>
         )}
+
+        <div className="rf-sec">
+          <h4 className="label">Their latest reply</h4>
+          <textarea
+            rows={3}
+            aria-label="Their latest reply"
+            placeholder="Paste or type what they said, e.g. “Sounds good, but I work shifts…”"
+            value={reply}
+            disabled={!canEdit}
+            onChange={(e) => { setReply(e.target.value); setReplyPick(''); setReplyEdited(null); }}
+          />
+          {canEdit && reply.trim() !== (lead.latestReply || '') && (
+            <div className="rf-row">
+              <button type="button" className="btn btn-small btn-outline" onClick={saveReply} disabled={!reply.trim()}>Save reply (marks them as replied today)</button>
+            </div>
+          )}
+          {reply.trim() && rt && (
+            <>
+              <div className="rf-row">
+                <span className="muted small">Suggested response</span>
+                <select className="grow" aria-label="Response type" value={rt.id} onChange={(e) => { setReplyPick(e.target.value); setReplyEdited(null); }}>
+                  {replyTemplates.map((x) => <option key={x.id} value={x.id}>{x.name}{x.id === matched?.id ? ' (matches their reply)' : ''}</option>)}
+                </select>
+              </div>
+              <textarea rows={5} aria-label="Response" value={response} onChange={(e) => setReplyEdited(e.target.value)} />
+              <div className="rf-row spread">
+                <span className="muted small">Picked from what they said. Edit it before copying if you like.</span>
+                <span className="rf-row">
+                  <button type="button" className="btn btn-small btn-outline" onClick={() => copy(response)}>Copy</button>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      className="btn btn-small btn-navy"
+                      onClick={() =>
+                        copy(response, true, reply.trim() !== (lead.latestReply || '') ? { latestReply: reply.trim(), lastReply: localDate() } : {})
+                      }
+                    >
+                      Copy &amp; mark contacted
+                    </button>
+                  )}
+                </span>
+              </div>
+            </>
+          )}
+          {reply.trim() && !rt && <p className="muted small">No reply templates yet. An admin can add them in Settings.</p>}
+        </div>
 
         <div className="rf-sec">
           <h4 className="label">Message for {lead.name.split(/\s+/)[0]}</h4>

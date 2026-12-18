@@ -212,6 +212,19 @@ export default function Settings() {
           describe={(x) => `${x.channel === 'email' ? 'Email' : 'SMS'} · ${x.stageId ? s.stages.find((st) => st.id === x.stageId)?.name || 'Stage deleted' : 'Any stage'}`}
         />
         <SettingsList
+          listKey="replyTemplates"
+          title="Responses to client replies"
+          help="When you paste a lead's reply, the response whose words appear in it is suggested. The one with no words is used when nothing matches."
+          itemLabel="response"
+          blank={{ name: '', keywords: '', body: '' }}
+          fields={[
+            { key: 'name', label: 'Name', required: true },
+            { key: 'keywords', label: 'Words in their reply', full: true, help: 'Separate with commas, e.g. price, cost, how much. The start of a word works too: injur finds injury and injured.' },
+            { key: 'body', label: 'Response', type: 'textarea', rows: 6, required: true, full: true, help: `Words in curly brackets are filled in for each lead: ${LEAD_PLACEHOLDERS.map(([k, l]) => `{${k}} ${l.toLowerCase()}`).join(', ')}.` },
+          ]}
+          describe={(x) => (x.keywords ? `Matches: ${x.keywords.split(',').slice(0, 5).map((w) => w.trim()).join(', ')}${x.keywords.split(',').length > 5 ? '…' : ''}` : 'Used when nothing else matches')}
+        />
+        <SettingsList
           listKey="rfTemplates"
           title="Red flag message templates"
           help="The SMS and email messages offered for each client on the Red flags page. The best match for the client's situation is offered first."

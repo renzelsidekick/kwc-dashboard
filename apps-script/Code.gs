@@ -320,10 +320,88 @@ var KWC = (() => {
     "stg-won": { checkDays: "", abandonDays: "" },
     "stg-lost": { checkDays: 30, abandonDays: "" }
   };
+  var DEFAULT_LEAD_EMAILS = [
+    {
+      id: "lt-trial-email",
+      stageId: "stg-trial",
+      channel: "email",
+      name: "Trial check-in",
+      subject: "How are your first classes going, {first}?",
+      body: "Hi {first},\n\nI hope you're enjoying your first classes at Kilmore Wellness Centre!\n\nI just wanted to check in and see how you're finding them. If you have any questions, or you'd like a hand booking your next class, just reply to this email and I'll sort it out for you.\n\nSee you in the studio,\n{sender}\nKilmore Wellness Centre"
+    },
+    {
+      id: "lt-done-email",
+      stageId: "stg-done",
+      channel: "email",
+      name: "Keep going",
+      subject: "Congrats on finishing your trial, {first}!",
+      body: "Hi {first},\n\nCongratulations on finishing your trial at Kilmore Wellness Centre! \u{1F389}\n\nIt's been great having you in the studio. If you'd like to keep the momentum going, I'd love to talk you through the membership options and help you find the one that suits your week.\n\nJust reply to this email, or let me know a good time to call.\n\nWarm regards,\n{sender}\nKilmore Wellness Centre"
+    },
+    {
+      id: "lt-lost-email",
+      stageId: "stg-lost",
+      channel: "email",
+      name: "Door is open",
+      subject: "We'd still love to see you, {first}",
+      body: "Hi {first},\n\nI hope you're well! I just wanted to check in. If you'd still like to give Pilates a go, the door is always open at Kilmore Wellness Centre.\n\nReply any time and I'll help you find a class and time that suit you.\n\nWarm regards,\n{sender}\nKilmore Wellness Centre"
+    },
+    {
+      id: "lt-any-email",
+      stageId: "",
+      channel: "email",
+      name: "Quick follow-up",
+      subject: "Following up, {first}",
+      body: "Hi {first},\n\nI just wanted to follow up on my last message. Would you like me to book you in for a class? Just reply with the days and times that suit you.\n\nThanks,\n{sender}\nKilmore Wellness Centre"
+    }
+  ];
+  var DEFAULT_REPLY_TEMPLATES = [
+    {
+      id: "rt-yes",
+      name: "Keen to book",
+      keywords: "yes, yep, keen, book, sounds good, interested, love to, sign me up, when can, let\u2019s do, lets do, sure",
+      body: "Amazing, {first}! \u{1F64C} I'd love to get you booked in. Which days and times usually suit you best? I'll find a class that fits and send you the details."
+    },
+    {
+      id: "rt-price",
+      name: "Asking about price",
+      keywords: "price, cost, how much, expensive, afford, fee, $, pay, payment, cheap, deal, discount",
+      body: "Thanks for getting back to me, {first}! Totally understand wanting to know the costs before you jump in. I'm happy to talk you through the options, including our 28-Day Kickstarter, so you can pick what suits you. Would a quick call today or tomorrow work, or would you prefer I text the details?"
+    },
+    {
+      id: "rt-time",
+      name: "Timing or schedule",
+      keywords: "time, times, schedule, timetable, work, shift, morning, evening, night, weekend, saturday, sunday, kids, school, days",
+      body: "Thanks {first}, that makes total sense. We have classes early mornings, during the day and in the evenings, plus weekends, so there's usually something that fits around work and family. What days and times would suit you best? I'll find the right class for you."
+    },
+    {
+      id: "rt-health",
+      name: "Injury or health",
+      keywords: "injur, pain, sore, back, knee, hip, neck, shoulder, pregnan, physio, surgery, operation, condition, health, sick, unwell",
+      body: "Thanks for letting me know, {first}, and I hope you're feeling okay. Our instructors are used to working with injuries and can adjust every exercise to suit you, and many people find Pilates really helps. Would you like to chat about it first so we can make sure you're looking after your body?"
+    },
+    {
+      id: "rt-later",
+      name: "Away or not right now",
+      keywords: "away, holiday, travel, trip, later, next month, next week, new year, after christmas, not now, not yet, busy, hectic, at the moment",
+      body: "No worries at all, {first}, thanks for letting me know! I'll check back in with you a bit later. In the meantime, if anything changes or you'd like to book in sooner, just send me a message. Enjoy! \u{1F60A}"
+    },
+    {
+      id: "rt-no",
+      name: "Not interested",
+      keywords: "not interested, no thanks, no thank you, cancel, stop, unsubscribe, not for me, changed my mind, found another, too far",
+      body: "Thanks for letting me know, {first}, I really appreciate you getting back to me. If you ever change your mind, we'd love to see you at Kilmore Wellness Centre. All the best! \u{1F60A}"
+    },
+    {
+      id: "rt-general",
+      name: "General reply",
+      keywords: "",
+      body: "Thanks so much for getting back to me, {first}! \u{1F60A} Is there anything I can help with, or would you like me to book you in for a class? Just let me know."
+    }
+  ];
 
   // src/dataShape.js
-  var RF_LISTS = { rfTemplates: DEFAULT_TEMPLATES, rfOutcomes: DEFAULT_OUTCOMES, leadTemplates: DEFAULT_LEAD_TEMPLATES };
-  var SETTINGS_LISTS = ["stages", "membershipTypes", "memberStatuses", "leadSources", "staff", "rfTemplates", "rfOutcomes", "leadTemplates"];
+  var RF_LISTS = { rfTemplates: DEFAULT_TEMPLATES, rfOutcomes: DEFAULT_OUTCOMES, leadTemplates: [...DEFAULT_LEAD_TEMPLATES, ...DEFAULT_LEAD_EMAILS], replyTemplates: DEFAULT_REPLY_TEMPLATES };
+  var SETTINGS_LISTS = ["stages", "membershipTypes", "memberStatuses", "leadSources", "staff", "rfTemplates", "rfOutcomes", "leadTemplates", "replyTemplates"];
   var REFERENCES = {
     stages: { collection: "leads", field: "stageId" },
     leadSources: { collection: "leads", field: "sourceId" },
@@ -372,6 +450,12 @@ var KWC = (() => {
       subject: str2(x.subject, 300),
       body: str2(x.body, 5e3)
     }));
+    out.templatesVersion = 2;
+    if ((Number(src.templatesVersion) || 1) < 2 && Array.isArray(src.leadTemplates)) {
+      const have = new Set(out.leadTemplates.map((x) => x.id));
+      out.leadTemplates = [...out.leadTemplates, ...DEFAULT_LEAD_EMAILS.filter((x) => !have.has(x.id))];
+    }
+    out.replyTemplates = out.replyTemplates.map((x) => ({ id: x.id, name: x.name, keywords: str2(x.keywords, 1e3), body: str2(x.body, 5e3) }));
     out.leadTemplates = out.leadTemplates.map((x) => ({
       id: x.id,
       name: x.name,
@@ -384,11 +468,11 @@ var KWC = (() => {
     return out;
   }
   var MEMBER_FIELDS = ["firstName", "lastName", "email", "phone", "membershipTypeId", "statusId", "joinDate", "notes"];
-  var LEAD_FIELDS = ["name", "email", "phone", "stageId", "sourceId", "ownerId", "createdDate", "lastContact", "lastReply", "nextFollowUp", "stageSince", "notes"];
+  var LEAD_FIELDS = ["name", "email", "phone", "stageId", "sourceId", "ownerId", "createdDate", "lastContact", "lastReply", "latestReply", "nextFollowUp", "stageSince", "notes"];
   var RECORD_FIELDS = { members: MEMBER_FIELDS, leads: LEAD_FIELDS };
   function cleanRecord(kind, r) {
     const out = { id: str2(r == null ? void 0 : r.id, 100) || newId(kind) };
-    for (const f of RECORD_FIELDS[kind]) out[f] = str2(r == null ? void 0 : r[f], f === "notes" ? 5e3 : 300);
+    for (const f of RECORD_FIELDS[kind]) out[f] = str2(r == null ? void 0 : r[f], f === "notes" || f === "latestReply" ? 5e3 : 300);
     return out;
   }
   function emptyData() {
