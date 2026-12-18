@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { REFERENCES, emptyData, newId } from './dataShape.js';
+import { localDate } from './utils.js';
 
 export { newId };
 
@@ -229,6 +230,10 @@ export function StoreProvider({ children }) {
       // ----- Members and leads -----
       saveRecord(collection, record) {
         const saved = { ...record, id: record.id || newId(collection) };
+        if (collection === 'leads') {
+          const before = dataRef.current.leads.find((r) => r.id === saved.id);
+          if (!before || before.stageId !== saved.stageId) saved.stageSince = localDate();
+        }
         delete saved._contactsHidden;
         setData((d) => {
           const exists = d[collection].some((r) => r.id === saved.id);

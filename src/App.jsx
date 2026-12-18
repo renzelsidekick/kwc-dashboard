@@ -10,6 +10,8 @@ import SignIn from './pages/SignIn.jsx';
 import Connect from './pages/Connect.jsx';
 import Activity from './pages/Activity.jsx';
 import RedFlags from './pages/RedFlags.jsx';
+import { dueReminders } from './reminders.js';
+import { localDate } from './utils.js';
 
 const PAGES = [
   { id: 'overview', label: 'Overview', icon: '◎', Component: Overview, allowed: (p) => p.overview === 'view' },
@@ -46,6 +48,40 @@ function Shell() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
+  // Follow-up reminders: a count on Pipeline, and one phone/computer notification a day while the dashboard is open.
+  const seesPipeline = perms.pipeline && perms.pipeline !== 'none';
+  const due = seesPipeline ? dueReminders(data.leads, data.settings) : [];
+  const dueKey = due.map((d) => d.lead.id).join(',');
+  useEffect(() => {
+    if (!dueKey || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const storeKey = 'kwc-dashboard-notified';
+    let seen = {};
+    try {
+      seen = JSON.parse(localStorage.getItem(storeKey) || '{}');
+    } catch {
+      /* start fresh */
+    }
+    const today = localDate();
+    const already = new Set(seen.date === today ? seen.ids : []);
+    const fresh = due.filter((d) => !already.has(d.lead.id));
+    if (!fresh.length) return;
+    try {
+      const n = new Notification(`${fresh.length} follow-up${fresh.length === 1 ? '' : 's'} due`, {
+        body: fresh.slice(0, 4).map((d) => `${d.lead.name}: ${d.r.text}`).join('\n') + (fresh.length > 4 ? `\n…and ${fresh.length - 4} more` : ''),
+        tag: 'kwc-follow-ups',
+      });
+      n.onclick = () => {
+        window.focus();
+        window.location.hash = '#/pipeline';
+        n.close();
+      };
+      localStorage.setItem(storeKey, JSON.stringify({ date: today, ids: [...already, ...fresh.map((d) => d.lead.id)] }));
+    } catch {
+      /* some phones only allow notifications from an installed app */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dueKey]);
+
   const pages = PAGES.filter((p) => (p.admin ? isAdmin : p.allowed(perms)));
   const page = pages.find((p) => p.id === hash) || pages[0];
 
@@ -79,6 +115,7 @@ function Shell() {
             >
               <span className="nav-icon" aria-hidden>{p.icon}</span>
               {p.label}
+              {p.id === 'pipeline' && due.length > 0 && <span className="nav-badge" aria-label={`${due.length} follow-ups due`}>{due.length}</span>}
             </a>
           ))}
           <div className="sidebar-user">

@@ -40,6 +40,8 @@ export const leadFields = (s, { hideContacts = false } = {}) => withoutContacts(
   { key: 'ownerId', label: 'Owner', type: 'select', options: opts(s.staff) },
   { key: 'createdDate', label: 'Created', type: 'date' },
   { key: 'lastContact', label: 'Last contact', type: 'date' },
+  { key: 'lastReply', label: 'Last reply from them', type: 'date' },
+  { key: 'nextFollowUp', label: 'Next follow-up', type: 'date', help: 'Leave blank to use the stage’s timing from Settings.' },
   { key: 'notes', label: 'Notes', type: 'textarea', full: true },
 ], hideContacts);
 
@@ -53,6 +55,9 @@ export const blankLead = (s, stageId) => ({
   ownerId: s.staff[0]?.id ?? '',
   createdDate: today(),
   lastContact: '',
+  lastReply: '',
+  nextFollowUp: '',
+  stageSince: today(),
   notes: '',
 });
 

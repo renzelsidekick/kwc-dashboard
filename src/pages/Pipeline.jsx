@@ -4,6 +4,8 @@ import PageHeader from '../components/PageHeader.jsx';
 import RecordEditor from '../components/RecordEditor.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
 import { blankLead, blankMember, daysSince, formatDate, leadFields } from '../fields.js';
+import LeadFollowUp from '../components/LeadFollowUp.jsx';
+import { dueReminders, leadReminder } from '../reminders.js';
 
 function contactLabel(iso) {
   const since = daysSince(iso);
@@ -21,11 +23,24 @@ export default function Pipeline() {
   const ownOnly = perms.leadScope === 'own';
   const hideContacts = !perms.contactDetails;
   const [editing, setEditing] = useState(null);
+  const [following, setFollowing] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [query, setQuery] = useState('');
   const [owner, setOwner] = useState('');
   const [dragOver, setDragOver] = useState(null);
 
+  const [showAllDue, setShowAllDue] = useState(false);
+  const [notifyState, setNotifyState] = useState(() => (typeof Notification === 'undefined' ? 'unsupported' : Notification.permission));
+  const askNotify = async () => {
+    try {
+      const result = await Notification.requestPermission();
+      setNotifyState(result);
+      notify(result === 'granted' ? 'Reminder notifications are on for this device while the dashboard is open.' : 'Notifications were not allowed. You can change this in your browser settings.');
+    } catch {
+      notify('This browser can’t show notifications.');
+    }
+  };
+  const due = dueReminders(leads, s);
   const q = query.trim().toLowerCase();
   const visible = leads.filter(
     (l) =>
@@ -57,6 +72,7 @@ export default function Pipeline() {
 
   const card = (l) => {
     const contact = contactLabel(l.lastContact);
+    const reminder = leadReminder(l, s);
     const isWon = s.stages.find((st) => st.id === l.stageId)?.type === 'won';
     return (
       <div
@@ -70,11 +86,12 @@ export default function Pipeline() {
           e.dataTransfer.setData('text/plain', l.id);
           e.dataTransfer.effectAllowed = 'move';
         }}
-        onClick={() => setEditing(l)}
-        onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && setEditing(l)}
+        onClick={() => setFollowing(l)}
+        onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && setFollowing(l)}
       >
         <div className="lead-name">{l.name}</div>
         <div className="muted small">{nameOf(s.leadSources, l.sourceId, 'No source')} · {nameOf(s.staff, l.ownerId, 'Unassigned')}</div>
+        {reminder && <span className={`reminder-tag ${reminder.tone}`}>⏰ {reminder.text}</span>}
         <div className="lead-foot">
           <span className={`pill-tag ${contact.warn ? 'warn' : ''}`}>{contact.text}</span>
           {canEdit && (
@@ -146,10 +163,17 @@ export default function Pipeline() {
         title="Pipeline"
         subtitle={
           canEdit
-            ? 'Drag cards between stages, or use the dropdown on each card. Click a card to edit it.'
-            : 'You can view the pipeline. Click a card to see its details.'
+            ? 'Drag cards between stages, or use the dropdown on each card. Click a card to follow it up or edit it.'
+            : 'You can view the pipeline. Click a card to see its follow-up and details.'
         }
-        actions={canEdit && <button className="btn btn-coral" onClick={() => setEditing(newLead())}>+ New lead</button>}
+        actions={
+          <>
+            {notifyState === 'default' && (
+              <button className="btn btn-light" onClick={askNotify}>🔔 Turn on reminder notifications</button>
+            )}
+            {canEdit && <button className="btn btn-coral" onClick={() => setEditing(newLead())}>+ New lead</button>}
+          </>
+        }
       />
 
       <div className="toolbar card">
@@ -169,6 +193,31 @@ export default function Pipeline() {
         )}
       </div>
 
+      {due.length > 0 && (
+        <section className="card due-card">
+          <div className="card-head">
+            <div>
+              <div className="label">Follow-ups due</div>
+              <p className="muted small">{due.length} lead{due.length === 1 ? '' : 's'} to follow up or review today. Click one to see a ready-to-copy message.</p>
+            </div>
+          </div>
+          <ul className="rf-list">
+            {due.slice(0, showAllDue ? due.length : 6).map(({ lead, r }) => (
+              <li key={lead.id} tabIndex={0} onClick={() => setFollowing(lead)} onKeyDown={(e) => e.key === 'Enter' && setFollowing(lead)}>
+                <div className="grow">
+                  <div className="strong">{lead.name}</div>
+                  <div className="muted small">{nameOf(s.stages, lead.stageId, 'No stage')} · {nameOf(s.staff, lead.ownerId, 'Unassigned')}</div>
+                </div>
+                <span className={`reminder-tag ${r.tone}`}>⏰ {r.text}</span>
+              </li>
+            ))}
+          </ul>
+          {due.length > 6 && (
+            <button type="button" className="link-btn small" onClick={() => setShowAllDue((v) => !v)}>{showAllDue ? 'Show fewer' : `Show all ${due.length}`}</button>
+          )}
+        </section>
+      )}
+
       {s.stages.length === 0 && (
         <div className="card"><p className="muted">There are no pipeline stages yet. An admin can add them in Settings.</p></div>
       )}
@@ -184,6 +233,13 @@ export default function Pipeline() {
       )}
       {q && visible.length === 0 && <p className="muted center">No leads match “{query}”.</p>}
 
+      {following && (
+        <LeadFollowUp
+          lead={leads.find((l) => l.id === following.id) || following}
+          onClose={() => setFollowing(null)}
+          onEdit={() => { setEditing(leads.find((l) => l.id === following.id) || following); setFollowing(null); }}
+        />
+      )}
       {editing && (
         <RecordEditor
           title={editing.id ? (canEdit ? 'Edit lead' : editing.name) : 'New lead'}

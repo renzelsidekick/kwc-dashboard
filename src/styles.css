@@ -389,3 +389,14 @@ a.btn { display: inline-block; text-decoration: none; }
   .modal-backdrop { padding: 10px; }
   .modal-head, .modal-body, .modal-foot { padding-left: 18px; padding-right: 18px; }
 }
+
+/* ---------- Pipeline reminders ---------- */
+.reminder-tag { display: inline-block; align-self: flex-start; padding: 3px 10px; border-radius: 9999px; font-size: 12px; font-weight: 700; background: rgba(35, 31, 32, 0.06); color: rgba(35, 31, 32, 0.75); }
+.reminder-tag.warn { background: color-mix(in srgb, var(--coral) 18%, white); color: #a3401f; }
+.reminder-tag.bad { background: #fbe3e1; color: #a1291f; }
+.reminder-box { margin: 0; padding: 10px 14px; border-radius: 14px; font-weight: 600; background: rgba(35, 31, 32, 0.05); }
+.reminder-box.warn { background: color-mix(in srgb, var(--coral) 15%, white); color: #a3401f; }
+.reminder-box.bad { background: #fbe3e1; color: #a1291f; }
+.due-card { border-left: 5px solid var(--coral); }
+.nav-badge { margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 9999px; background: var(--coral); color: var(--white); font-size: 12px; font-weight: 800; display: inline-grid; place-items: center; }
+.nav-item.active .nav-badge { background: var(--white); color: var(--coral); }

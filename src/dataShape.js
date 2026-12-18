@@ -2,10 +2,11 @@
 import { defaultSettings } from './sampleData.js';
 import { isHexColour } from './utils.js';
 import { DEFAULT_OUTCOMES, DEFAULT_TEMPLATES, TEMPLATE_FOR } from './redflag/logic.js';
+import { DEFAULT_LEAD_TEMPLATES, DEFAULT_STAGE_TIMING } from './reminders.js';
 
 // Red flag lists start with KWC's templates and outcomes; everything else can start empty.
-const RF_LISTS = { rfTemplates: DEFAULT_TEMPLATES, rfOutcomes: DEFAULT_OUTCOMES };
-export const SETTINGS_LISTS = ['stages', 'membershipTypes', 'memberStatuses', 'leadSources', 'staff', 'rfTemplates', 'rfOutcomes'];
+const RF_LISTS = { rfTemplates: DEFAULT_TEMPLATES, rfOutcomes: DEFAULT_OUTCOMES, leadTemplates: DEFAULT_LEAD_TEMPLATES };
+export const SETTINGS_LISTS = ['stages', 'membershipTypes', 'memberStatuses', 'leadSources', 'staff', 'rfTemplates', 'rfOutcomes', 'leadTemplates'];
 
 // Which records point at each settings list, so deleting a setting can tidy them up.
 export const REFERENCES = {
@@ -42,7 +43,17 @@ export function cleanSettings(s) {
     const items = RF_LISTS[key] && !Array.isArray(src[key]) ? RF_LISTS[key] : src[key];
     out[key] = withIds(items, key);
   }
-  out.stages = out.stages.map((x) => ({ ...x, type: ['open', 'won', 'lost'].includes(x.type) ? x.type : 'open' }));
+  const dayCount = (v) => (v === '' || v == null || isNaN(Number(v)) || Number(v) <= 0 ? '' : Math.min(365, Math.round(Number(v))));
+  out.stages = out.stages.map((x) => {
+    // stages saved before reminders existed get KWC's default timings
+    const timing = x.checkDays === undefined && x.abandonDays === undefined ? DEFAULT_STAGE_TIMING[x.id] || {} : x;
+    return {
+      ...x,
+      type: ['open', 'won', 'lost'].includes(x.type) ? x.type : 'open',
+      checkDays: dayCount(timing.checkDays),
+      abandonDays: dayCount(timing.abandonDays),
+    };
+  });
   out.membershipTypes = out.membershipTypes.map((x) => ({ ...x, price: x.price === '' || x.price == null || isNaN(Number(x.price)) ? '' : Number(x.price) }));
   out.memberStatuses = out.memberStatuses.map((x) => ({ ...x, countsAsActive: !!x.countsAsActive }));
   const forValues = TEMPLATE_FOR.map((x) => x.value);
@@ -54,12 +65,20 @@ export function cleanSettings(s) {
     subject: str(x.subject, 300),
     body: str(x.body, 5000),
   }));
+  out.leadTemplates = out.leadTemplates.map((x) => ({
+    id: x.id,
+    name: x.name,
+    stageId: str(x.stageId, 100),
+    channel: x.channel === 'email' ? 'email' : 'sms',
+    subject: str(x.subject, 300),
+    body: str(x.body, 5000),
+  }));
   out.rfOutcomes = out.rfOutcomes.map((x) => ({ id: x.id, name: x.name, good: !!x.good }));
   return out;
 }
 
 const MEMBER_FIELDS = ['firstName', 'lastName', 'email', 'phone', 'membershipTypeId', 'statusId', 'joinDate', 'notes'];
-const LEAD_FIELDS = ['name', 'email', 'phone', 'stageId', 'sourceId', 'ownerId', 'createdDate', 'lastContact', 'notes'];
+const LEAD_FIELDS = ['name', 'email', 'phone', 'stageId', 'sourceId', 'ownerId', 'createdDate', 'lastContact', 'lastReply', 'nextFollowUp', 'stageSince', 'notes'];
 export const RECORD_FIELDS = { members: MEMBER_FIELDS, leads: LEAD_FIELDS };
 
 // Keep only known fields, as text.

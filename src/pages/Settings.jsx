@@ -6,6 +6,7 @@ import SettingsList from '../components/SettingsList.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
 import { localDate } from '../utils.js';
 import { PLACEHOLDERS, TEMPLATE_FOR } from '../redflag/logic.js';
+import { LEAD_PLACEHOLDERS } from '../reminders.js';
 
 const CHANNEL_OPTIONS = [
   { value: 'sms', label: 'SMS' },
@@ -131,15 +132,23 @@ export default function Settings() {
         <SettingsList
           listKey="stages"
           title="Pipeline stages"
-          help="The columns on the Pipeline page, in order. Mark which stage means won and which means lost so conversion is counted correctly."
+          help="The columns on the Pipeline page, in order. Mark which stage means won and which means lost so conversion is counted correctly. Each stage can remind you when to follow up, and when to move a lead to the lost stage if they haven't replied."
           itemLabel="stage"
           usedBy="leads"
-          blank={{ name: '', type: 'open' }}
+          blank={{ name: '', type: 'open', checkDays: '', abandonDays: '' }}
           fields={[
             { key: 'name', label: 'Name', required: true },
             { key: 'type', label: 'Type', type: 'select', options: STAGE_TYPES, required: true },
+            { key: 'checkDays', label: 'Follow up every (days)', type: 'number', help: 'Counted from the last contact. Blank means no reminder.' },
+            { key: 'abandonDays', label: 'Suggest abandoning after (days)', type: 'number', help: 'Days in this stage with no reply. Only for in-progress stages. Blank means never.' },
           ]}
-          describe={(x) => STAGE_TYPES.find((t) => t.value === x.type)?.label}
+          describe={(x) =>
+            [
+              STAGE_TYPES.find((t) => t.value === x.type)?.label,
+              x.checkDays ? `follow up every ${x.checkDays} day${x.checkDays === 1 ? '' : 's'}` : '',
+              x.abandonDays && x.type === 'open' ? `abandon after ${x.abandonDays} days with no reply` : '',
+            ].filter(Boolean).join(' · ')
+          }
         />
         <SettingsList
           listKey="membershipTypes"
@@ -186,6 +195,21 @@ export default function Settings() {
           fields={[{ key: 'name', label: 'Name', required: true }]}
         />
 
+        <SettingsList
+          listKey="leadTemplates"
+          title="Pipeline message templates"
+          help="Check-in and follow-up messages offered when you open a lead on the Pipeline page. Edit them before copying if you like."
+          itemLabel="template"
+          blank={{ name: '', stageId: '', channel: 'sms', subject: '', body: '' }}
+          fields={[
+            { key: 'name', label: 'Name', required: true },
+            { key: 'stageId', label: 'Stage (blank = any stage)', type: 'select', options: s.stages.map((x) => ({ value: x.id, label: x.name })) },
+            { key: 'channel', label: 'Sent by', type: 'select', options: CHANNEL_OPTIONS, required: true },
+            { key: 'subject', label: 'Email subject (emails only)' },
+            { key: 'body', label: 'Message', type: 'textarea', rows: 7, required: true, full: true, help: `Words in curly brackets are filled in for each lead: ${LEAD_PLACEHOLDERS.map(([k, l]) => `{${k}} ${l.toLowerCase()}`).join(', ')}.` },
+          ]}
+          describe={(x) => `${x.channel === 'email' ? 'Email' : 'SMS'} · ${x.stageId ? s.stages.find((st) => st.id === x.stageId)?.name || 'Stage deleted' : 'Any stage'}`}
+        />
         <SettingsList
           listKey="rfTemplates"
           title="Red flag message templates"

@@ -254,9 +254,76 @@ var KWC = (() => {
     { id: "out-cancel", name: "Wants to cancel", good: false }
   ];
 
+  // src/reminders.js
+  var DEFAULT_LEAD_TEMPLATES = [
+    {
+      id: "lt-new-sms",
+      stageId: "stg-new",
+      channel: "sms",
+      name: "Welcome",
+      subject: "",
+      body: "Hi {first}! It's {sender} from Kilmore Wellness Centre \u{1F60A} Thanks for your interest in Pilates with us. Would you like me to book your first class? Just reply here and I'll find a time that suits you."
+    },
+    {
+      id: "lt-new-email",
+      stageId: "stg-new",
+      channel: "email",
+      name: "Welcome",
+      subject: "Welcome to KWC, {first}",
+      body: "Hi {first},\n\nThanks so much for your interest in Pilates at Kilmore Wellness Centre!\n\nI'd love to help you get started. Just reply with the days and times that suit you and I'll book your first class.\n\nSee you soon,\n{sender}\nKilmore Wellness Centre"
+    },
+    {
+      id: "lt-trial-sms",
+      stageId: "stg-trial",
+      channel: "sms",
+      name: "Trial check-in",
+      subject: "",
+      body: "Hi {first}, it's {sender} from KWC \u{1F44B} How are you finding your classes so far? Let me know if you'd like a hand booking your next one."
+    },
+    {
+      id: "lt-done-sms",
+      stageId: "stg-done",
+      channel: "sms",
+      name: "Keep going",
+      subject: "",
+      body: "Hi {first}, {sender} from KWC here. Congrats on finishing your trial! \u{1F389} Would you like to keep the momentum going? I can talk you through the membership options. Just reply here."
+    },
+    {
+      id: "lt-won-sms",
+      stageId: "stg-won",
+      channel: "sms",
+      name: "Member check-in",
+      subject: "",
+      body: "Hi {first}, it's {sender} from KWC. Just checking in to see how you're going with your classes \u{1F60A} Anything I can help with?"
+    },
+    {
+      id: "lt-lost-sms",
+      stageId: "stg-lost",
+      channel: "sms",
+      name: "Door is open",
+      subject: "",
+      body: "Hi {first}, it's {sender} from Kilmore Wellness Centre. Just checking in. If you'd still like to give Pilates a go, we'd love to see you. Reply any time and I'll help you book in."
+    },
+    {
+      id: "lt-any-sms",
+      stageId: "",
+      channel: "sms",
+      name: "Quick follow-up",
+      subject: "",
+      body: "Hi {first}, it's {sender} from KWC. Just following up on my last message. Would you like me to book you in? \u{1F60A}"
+    }
+  ];
+  var DEFAULT_STAGE_TIMING = {
+    "stg-new": { checkDays: 1, abandonDays: 14 },
+    "stg-trial": { checkDays: 3, abandonDays: "" },
+    "stg-done": { checkDays: 2, abandonDays: 14 },
+    "stg-won": { checkDays: 14, abandonDays: "" },
+    "stg-lost": { checkDays: 30, abandonDays: "" }
+  };
+
   // src/dataShape.js
-  var RF_LISTS = { rfTemplates: DEFAULT_TEMPLATES, rfOutcomes: DEFAULT_OUTCOMES };
-  var SETTINGS_LISTS = ["stages", "membershipTypes", "memberStatuses", "leadSources", "staff", "rfTemplates", "rfOutcomes"];
+  var RF_LISTS = { rfTemplates: DEFAULT_TEMPLATES, rfOutcomes: DEFAULT_OUTCOMES, leadTemplates: DEFAULT_LEAD_TEMPLATES };
+  var SETTINGS_LISTS = ["stages", "membershipTypes", "memberStatuses", "leadSources", "staff", "rfTemplates", "rfOutcomes", "leadTemplates"];
   var REFERENCES = {
     stages: { collection: "leads", field: "stageId" },
     leadSources: { collection: "leads", field: "sourceId" },
@@ -284,7 +351,16 @@ var KWC = (() => {
       const items = RF_LISTS[key] && !Array.isArray(src[key]) ? RF_LISTS[key] : src[key];
       out[key] = withIds(items, key);
     }
-    out.stages = out.stages.map((x) => ({ ...x, type: ["open", "won", "lost"].includes(x.type) ? x.type : "open" }));
+    const dayCount = (v) => v === "" || v == null || isNaN(Number(v)) || Number(v) <= 0 ? "" : Math.min(365, Math.round(Number(v)));
+    out.stages = out.stages.map((x) => {
+      const timing = x.checkDays === void 0 && x.abandonDays === void 0 ? DEFAULT_STAGE_TIMING[x.id] || {} : x;
+      return {
+        ...x,
+        type: ["open", "won", "lost"].includes(x.type) ? x.type : "open",
+        checkDays: dayCount(timing.checkDays),
+        abandonDays: dayCount(timing.abandonDays)
+      };
+    });
     out.membershipTypes = out.membershipTypes.map((x) => ({ ...x, price: x.price === "" || x.price == null || isNaN(Number(x.price)) ? "" : Number(x.price) }));
     out.memberStatuses = out.memberStatuses.map((x) => ({ ...x, countsAsActive: !!x.countsAsActive }));
     const forValues = TEMPLATE_FOR.map((x) => x.value);
@@ -296,11 +372,19 @@ var KWC = (() => {
       subject: str2(x.subject, 300),
       body: str2(x.body, 5e3)
     }));
+    out.leadTemplates = out.leadTemplates.map((x) => ({
+      id: x.id,
+      name: x.name,
+      stageId: str2(x.stageId, 100),
+      channel: x.channel === "email" ? "email" : "sms",
+      subject: str2(x.subject, 300),
+      body: str2(x.body, 5e3)
+    }));
     out.rfOutcomes = out.rfOutcomes.map((x) => ({ id: x.id, name: x.name, good: !!x.good }));
     return out;
   }
   var MEMBER_FIELDS = ["firstName", "lastName", "email", "phone", "membershipTypeId", "statusId", "joinDate", "notes"];
-  var LEAD_FIELDS = ["name", "email", "phone", "stageId", "sourceId", "ownerId", "createdDate", "lastContact", "notes"];
+  var LEAD_FIELDS = ["name", "email", "phone", "stageId", "sourceId", "ownerId", "createdDate", "lastContact", "lastReply", "nextFollowUp", "stageSince", "notes"];
   var RECORD_FIELDS = { members: MEMBER_FIELDS, leads: LEAD_FIELDS };
   function cleanRecord(kind, r) {
     const out = { id: str2(r == null ? void 0 : r.id, 100) || newId(kind) };
