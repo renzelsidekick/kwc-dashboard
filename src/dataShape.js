@@ -85,7 +85,7 @@ export function cleanSettings(s) {
 }
 
 const MEMBER_FIELDS = ['firstName', 'lastName', 'email', 'phone', 'membershipTypeId', 'statusId', 'joinDate', 'notes'];
-const LEAD_FIELDS = ['name', 'email', 'phone', 'stageId', 'sourceId', 'ownerId', 'createdDate', 'lastContact', 'lastReply', 'latestReply', 'nextFollowUp', 'stageSince', 'callBy', 'callDate', 'callNote', 'callDone', 'notes'];
+const LEAD_FIELDS = ['name', 'email', 'phone', 'stageId', 'sourceId', 'ownerId', 'createdDate', 'lastContact', 'lastReply', 'latestReply', 'nextFollowUp', 'followUpMethod', 'followUpNote', 'stageSince', 'callBy', 'callDate', 'callNote', 'callDone', 'reviewedOn', 'notes'];
 export const RECORD_FIELDS = { members: MEMBER_FIELDS, leads: LEAD_FIELDS };
 
 // Keep only known fields, as text.

@@ -468,7 +468,7 @@ var KWC = (() => {
     return out;
   }
   var MEMBER_FIELDS = ["firstName", "lastName", "email", "phone", "membershipTypeId", "statusId", "joinDate", "notes"];
-  var LEAD_FIELDS = ["name", "email", "phone", "stageId", "sourceId", "ownerId", "createdDate", "lastContact", "lastReply", "latestReply", "nextFollowUp", "stageSince", "callBy", "callDate", "callNote", "callDone", "notes"];
+  var LEAD_FIELDS = ["name", "email", "phone", "stageId", "sourceId", "ownerId", "createdDate", "lastContact", "lastReply", "latestReply", "nextFollowUp", "followUpMethod", "followUpNote", "stageSince", "callBy", "callDate", "callNote", "callDone", "reviewedOn", "notes"];
   var RECORD_FIELDS = { members: MEMBER_FIELDS, leads: LEAD_FIELDS };
   function cleanRecord(kind, r) {
     const out = { id: str2(r == null ? void 0 : r.id, 100) || newId(kind) };

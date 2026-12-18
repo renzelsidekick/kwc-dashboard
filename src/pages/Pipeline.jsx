@@ -5,6 +5,7 @@ import RecordEditor from '../components/RecordEditor.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
 import { blankLead, blankMember, daysSince, formatDate, leadFields } from '../fields.js';
 import LeadFollowUp from '../components/LeadFollowUp.jsx';
+import { localDate } from '../utils.js';
 import { dueReminders, leadReminder } from '../reminders.js';
 
 function contactLabel(iso) {
@@ -53,7 +54,7 @@ export default function Pipeline() {
   const newLead = (stageId) => ({ ...blankLead(s, stageId), ownerId: ownOnly ? user.staffId : blankLead(s).ownerId });
 
   const moveTo = (lead, stageId) => {
-    if (canEdit && stageId && lead.stageId !== stageId) saveRecord('leads', { ...lead, stageId });
+    if (canEdit && stageId && lead.stageId !== stageId) saveRecord('leads', { ...lead, stageId, reviewedOn: localDate() });
   };
 
   const makeMember = async (lead) => {

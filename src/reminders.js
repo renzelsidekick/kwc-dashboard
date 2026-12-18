@@ -12,9 +12,26 @@ const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const latest = (...dates) => dates.filter(isDate).sort().pop() || '';
 const days = (v) => (v === '' || v == null || isNaN(Number(v)) || Number(v) <= 0 ? 0 : Math.round(Number(v)));
 
+export const FOLLOW_UP_METHODS = [
+  { value: 'sms', label: 'SMS', verb: 'Send SMS' },
+  { value: 'email', label: 'Email', verb: 'Send email' },
+  { value: 'call', label: 'Call', verb: 'Call' },
+];
+// a scheduled follow-up is cleared once they've been contacted
+export const CLEAR_FOLLOW_UP = { nextFollowUp: '', followUpMethod: '', followUpNote: '' };
+
 // Returns { kind, due, text, tone } or null.
 // kind: 'abandon' (no reply for too long), 'due' (follow up today or overdue), 'upcoming'.
 export function leadReminder(lead, settings) {
+  const r = rawReminder(lead, settings);
+  // any update made from the follow-up options today takes the lead off today's list
+  if (r && r.kind !== 'upcoming' && lead.reviewedOn === localDate()) {
+    return { kind: 'upcoming', due: addDays(localDate(), 1), text: 'Updated today', tone: '' };
+  }
+  return r;
+}
+
+function rawReminder(lead, settings) {
   const stage = settings.stages.find((s) => s.id === lead.stageId);
   // won stages are the end of the line: no follow-ups or reminders
   if (!stage || stage.type === 'won') return null;
@@ -30,12 +47,16 @@ export function leadReminder(lead, settings) {
     }
   }
   const every = days(stage.checkDays);
-  const due = isDate(lead.nextFollowUp) ? lead.nextFollowUp : every && isDate(lastTouch) ? addDays(lastTouch, every) : '';
+  const planned = isDate(lead.nextFollowUp);
+  const due = planned ? lead.nextFollowUp : every && isDate(lastTouch) ? addDays(lastTouch, every) : '';
   if (!due) return null;
   const late = daysSince(due);
-  if (late > 0) return { kind: 'due', due, text: `Follow up · ${late} day${late === 1 ? '' : 's'} overdue`, tone: 'warn' };
-  if (late === 0) return { kind: 'due', due, text: 'Follow up today', tone: 'warn' };
-  return { kind: 'upcoming', due, text: late === -1 ? 'Follow up tomorrow' : `Follow up ${formatDate(due)}`, tone: '' };
+  const method = planned ? FOLLOW_UP_METHODS.find((m) => m.value === lead.followUpMethod) : null;
+  const what = method ? method.verb : 'Follow up';
+  const note = planned && lead.followUpNote ? ` · ${lead.followUpNote}` : '';
+  if (late > 0) return { kind: 'due', due, text: `${what} · ${late} day${late === 1 ? '' : 's'} overdue${note}`, tone: 'warn' };
+  if (late === 0) return { kind: 'due', due, text: `${what} today${note}`, tone: 'warn' };
+  return { kind: 'upcoming', due, text: `${what} ${late === -1 ? 'tomorrow' : formatDate(due)}${note}`, tone: '' };
 }
 
 export const dueReminders = (leads, settings) =>

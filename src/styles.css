@@ -400,3 +400,5 @@ a.btn { display: inline-block; text-decoration: none; }
 .due-card { border-left: 5px solid var(--coral); }
 .nav-badge { margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 9999px; background: var(--coral); color: var(--white); font-size: 12px; font-weight: 800; display: inline-grid; place-items: center; }
 .nav-item.active .nav-badge { background: var(--white); color: var(--coral); }
+.schedule-box { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 18px; background: #f7f9fc; border: 1px solid var(--border); }
+.schedule-box input { background: var(--white); }

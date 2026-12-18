@@ -3,7 +3,7 @@ import { useStore, nameOf } from '../store.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import LeadFollowUp from '../components/LeadFollowUp.jsx';
 import RecordEditor from '../components/RecordEditor.jsx';
-import { callState } from '../reminders.js';
+import { CLEAR_FOLLOW_UP, callState } from '../reminders.js';
 import { leadFields } from '../fields.js';
 import { formatDate, localDate } from '../utils.js';
 
@@ -33,7 +33,7 @@ export default function Calls() {
     .sort((a, b) => a.lead.callDate.localeCompare(b.lead.callDate) || a.lead.name.localeCompare(b.lead.name));
   const count = (id) => calls.filter((c) => c.state === id).length;
   const done = (lead) => {
-    saveRecord('leads', { ...lead, callDone: localDate(), lastContact: localDate(), nextFollowUp: '' });
+    saveRecord('leads', { ...lead, callDone: localDate(), lastContact: localDate(), reviewedOn: localDate(), ...CLEAR_FOLLOW_UP });
     notify(`Marked the call to ${lead.name} as done.`);
   };
 

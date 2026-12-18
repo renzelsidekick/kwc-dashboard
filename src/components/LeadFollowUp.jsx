@@ -2,7 +2,7 @@ import { useState } from 'react';
 import Modal from './Modal.jsx';
 import { useStore, nameOf } from '../store.jsx';
 import { copyText } from '../redflag/copy.js';
-import { callState, fillLeadTemplate, leadReminder, leadTemplatesFor, matchReplyTemplate } from '../reminders.js';
+import { CLEAR_FOLLOW_UP, FOLLOW_UP_METHODS, callState, fillLeadTemplate, leadReminder, leadTemplatesFor, matchReplyTemplate } from '../reminders.js';
 import { daysSince, formatDate, localDate } from '../utils.js';
 
 // Follow-up for one lead: reminder, quick actions and a copy-ready message.
@@ -19,7 +19,7 @@ export default function LeadFollowUp({ lead, onClose, onEdit }) {
   const [channel, setChannel] = useState('sms');
   const [pick, setPick] = useState('');
   const [edited, setEdited] = useState({ body: null, subject: null });
-  const [snooze, setSnooze] = useState(lead.nextFollowUp || '');
+  const [plan, setPlan] = useState({ nextFollowUp: lead.nextFollowUp || '', followUpMethod: lead.followUpMethod || 'sms', followUpNote: lead.followUpNote || '' });
   const [copyBox, setCopyBox] = useState('');
   const [call, setCall] = useState({ callBy: lead.callBy || '', callDate: lead.callDate || '', callNote: lead.callNote || '' });
   const cs = callState(lead);
@@ -41,11 +41,11 @@ export default function LeadFollowUp({ lead, onClose, onEdit }) {
     update({ latestReply: reply.trim(), lastReply: localDate() }, `Saved ${lead.name.split(/\s+/)[0]}’s reply.`, true);
 
   const update = (patch, message, stayOpen = false) => {
-    saveRecord('leads', { ...lead, ...patch });
+    saveRecord('leads', { ...lead, ...patch, reviewedOn: localDate() });
     notify(message);
     if (!stayOpen) onClose();
   };
-  const contactedToday = (extra = {}) => update({ ...extra, lastContact: localDate(), nextFollowUp: '' }, `Marked ${lead.name} as contacted today.`);
+  const contactedToday = (extra = {}) => update({ ...extra, lastContact: localDate(), ...CLEAR_FOLLOW_UP }, `Marked ${lead.name} as contacted today.`);
   const copy = (text, mark, extra) =>
     copyText(text).then(
       () => (mark && canEdit ? contactedToday(extra) : notify('Copied. Paste it into your message.')),
@@ -78,21 +78,41 @@ export default function LeadFollowUp({ lead, onClose, onEdit }) {
             <h4 className="label">Update</h4>
             <div className="rf-row">
               <button type="button" className="btn btn-small btn-navy" onClick={() => contactedToday()}>Contacted today</button>
-              <button type="button" className="btn btn-small btn-outline" onClick={() => update({ lastReply: localDate(), lastContact: localDate(), nextFollowUp: '' }, `Marked ${lead.name} as replied today.`)}>
+              <button type="button" className="btn btn-small btn-outline" onClick={() => update({ lastReply: localDate(), lastContact: localDate(), ...CLEAR_FOLLOW_UP }, `Marked ${lead.name} as replied today.`)}>
                 They replied today
               </button>
               {r?.kind === 'abandon' && lost && (
-                <button type="button" className="btn btn-small btn-danger-ghost" onClick={() => update({ stageId: lost.id, nextFollowUp: '' }, `${lead.name} moved to ${lost.name}.`)}>
+                <button type="button" className="btn btn-small btn-danger-ghost" onClick={() => update({ stageId: lost.id, ...CLEAR_FOLLOW_UP }, `${lead.name} moved to ${lost.name}.`)}>
                   Move to {lost.name}
                 </button>
               )}
             </div>
-            <div className="rf-row">
-              <label className="muted small" htmlFor="lf-next">Next follow-up</label>
-              <input id="lf-next" type="date" className="grow" value={snooze} onChange={(e) => setSnooze(e.target.value)} />
-              <button type="button" className="btn btn-small btn-outline" onClick={() => update({ nextFollowUp: snooze }, snooze ? `Follow-up for ${lead.name} set to ${formatDate(snooze)}.` : 'Follow-up date cleared.')}>
-                Save date
-              </button>
+            <div className="schedule-box">
+              <div className="label">Schedule follow-up</div>
+              <div className="rf-row">
+                <input id="lf-next" type="date" className="grow" aria-label="Follow-up date" value={plan.nextFollowUp} onChange={(e) => setPlan({ ...plan, nextFollowUp: e.target.value })} />
+                <div className="seg" role="group" aria-label="How to follow up">
+                  {FOLLOW_UP_METHODS.map((m) => (
+                    <button key={m.value} type="button" className={plan.followUpMethod === m.value ? 'on' : ''} onClick={() => setPlan({ ...plan, followUpMethod: m.value })}>{m.label}</button>
+                  ))}
+                </div>
+              </div>
+              <input aria-label="Follow-up note" placeholder="Note for the follow-up (optional), e.g. ask about Saturday classes" value={plan.followUpNote} onChange={(e) => setPlan({ ...plan, followUpNote: e.target.value })} />
+              <div className="rf-row">
+                <button
+                  type="button"
+                  className="btn btn-small btn-coral"
+                  disabled={!plan.nextFollowUp}
+                  onClick={() => update(plan, `${FOLLOW_UP_METHODS.find((m) => m.value === plan.followUpMethod)?.label} follow-up for ${lead.name} saved for ${formatDate(plan.nextFollowUp)}.`)}
+                >
+                  Save follow-up
+                </button>
+                {lead.nextFollowUp && (
+                  <button type="button" className="btn btn-small btn-ghost" onClick={() => update(CLEAR_FOLLOW_UP, 'Follow-up cleared. The stage timing from Settings applies again.')}>
+                    Clear
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -125,7 +145,7 @@ export default function LeadFollowUp({ lead, onClose, onEdit }) {
                   Schedule call
                 </button>
                 {cs && cs !== 'done' && (
-                  <button type="button" className="btn btn-small btn-navy" onClick={() => update({ callDone: localDate(), lastContact: localDate(), nextFollowUp: '' }, `Marked the call to ${lead.name} as done.`)}>
+                  <button type="button" className="btn btn-small btn-navy" onClick={() => update({ callDone: localDate(), lastContact: localDate(), ...CLEAR_FOLLOW_UP }, `Marked the call to ${lead.name} as done.`)}>
                     Call done
                   </button>
                 )}
