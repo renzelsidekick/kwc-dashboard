@@ -81,11 +81,18 @@ export default function LeadFollowUp({ lead, onClose, onEdit }) {
               <button type="button" className="btn btn-small btn-outline" onClick={() => update({ lastReply: localDate(), lastContact: localDate(), ...CLEAR_FOLLOW_UP }, `Marked ${lead.name} as replied today.`)}>
                 They replied today
               </button>
-              {r?.kind === 'abandon' && lost && (
-                <button type="button" className="btn btn-small btn-danger-ghost" onClick={() => update({ stageId: lost.id, ...CLEAR_FOLLOW_UP }, `${lead.name} moved to ${lost.name}.`)}>
-                  Move to {lost.name}
-                </button>
-              )}
+              {s.stages
+                .filter((st) => st.id !== lead.stageId && (st.quickMove || (r?.kind === 'abandon' && st.id === lost?.id)))
+                .map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    className={`btn btn-small ${st.type === 'lost' ? 'btn-danger-ghost' : 'btn-outline'}`}
+                    onClick={() => update({ stageId: st.id, ...CLEAR_FOLLOW_UP }, `${lead.name} moved to ${st.name}.`)}
+                  >
+                    Move to {st.name}
+                  </button>
+                ))}
             </div>
             <div className="schedule-box">
               <div className="label">Schedule follow-up</div>

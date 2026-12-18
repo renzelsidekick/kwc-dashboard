@@ -63,6 +63,7 @@ var KWC = (() => {
       { id: "stg-trial", name: "Trial Started", type: "open" },
       { id: "stg-done", name: "Trial Completed", type: "open" },
       { id: "stg-won", name: "Won", type: "won" },
+      { id: "stg-openweek", name: "KWC Open Week", type: "open" },
       { id: "stg-lost", name: "Abandoned", type: "lost" }
     ],
     membershipTypes: [
@@ -255,7 +256,24 @@ var KWC = (() => {
   ];
 
   // src/reminders.js
+  var OPEN_WEEK = { id: "stg-openweek", name: "KWC Open Week", type: "open", checkDays: 3, abandonDays: "", quickMove: true };
   var DEFAULT_LEAD_TEMPLATES = [
+    {
+      id: "lt-openweek-sms",
+      stageId: "stg-openweek",
+      channel: "sms",
+      name: "Open Week invite",
+      subject: "",
+      body: "Hi {first}! It's {sender} from Kilmore Wellness Centre \u{1F60A} It's KWC Open Week and we'd love you to come in and try a class with us. Would you like me to book you in? Just reply with a day and time that suits."
+    },
+    {
+      id: "lt-openweek-email",
+      stageId: "stg-openweek",
+      channel: "email",
+      name: "Open Week invite",
+      subject: "You're invited to KWC Open Week, {first}",
+      body: "Hi {first},\n\nIt's KWC Open Week at Kilmore Wellness Centre, and we'd love you to come in and try a class with us.\n\nJust reply with the days and times that suit you and I'll book you in.\n\nSee you soon,\n{sender}\nKilmore Wellness Centre"
+    },
     {
       id: "lt-new-sms",
       stageId: "stg-new",
@@ -318,7 +336,8 @@ var KWC = (() => {
     "stg-trial": { checkDays: 3, abandonDays: "" },
     "stg-done": { checkDays: 2, abandonDays: 14 },
     "stg-won": { checkDays: "", abandonDays: "" },
-    "stg-lost": { checkDays: 30, abandonDays: "" }
+    "stg-lost": { checkDays: 30, abandonDays: "" },
+    "stg-openweek": { checkDays: 3, abandonDays: "" }
   };
   var DEFAULT_LEAD_EMAILS = [
     {
@@ -436,9 +455,16 @@ var KWC = (() => {
         ...x,
         type: ["open", "won", "lost"].includes(x.type) ? x.type : "open",
         checkDays: dayCount(timing.checkDays),
-        abandonDays: dayCount(timing.abandonDays)
+        abandonDays: dayCount(timing.abandonDays),
+        // shows a "Move to …" button in every lead's update options
+        quickMove: x.quickMove === void 0 ? x.type === "lost" || x.id === OPEN_WEEK.id : !!x.quickMove
       };
     });
+    out.stagesVersion = 2;
+    if ((Number(src.stagesVersion) || 1) < 2 && out.stages.length && !out.stages.some((x) => x.id === OPEN_WEEK.id || /open week/i.test(x.name))) {
+      const at = out.stages.findIndex((x) => x.type === "lost");
+      out.stages.splice(at < 0 ? out.stages.length : at, 0, { ...OPEN_WEEK });
+    }
     out.membershipTypes = out.membershipTypes.map((x) => ({ ...x, price: x.price === "" || x.price == null || isNaN(Number(x.price)) ? "" : Number(x.price) }));
     out.memberStatuses = out.memberStatuses.map((x) => ({ ...x, countsAsActive: !!x.countsAsActive }));
     const forValues = TEMPLATE_FOR.map((x) => x.value);
@@ -450,10 +476,12 @@ var KWC = (() => {
       subject: str2(x.subject, 300),
       body: str2(x.body, 5e3)
     }));
-    out.templatesVersion = 2;
-    if ((Number(src.templatesVersion) || 1) < 2 && Array.isArray(src.leadTemplates)) {
+    out.templatesVersion = 3;
+    const version = Number(src.templatesVersion) || 1;
+    if (version < 3 && Array.isArray(src.leadTemplates)) {
       const have = new Set(out.leadTemplates.map((x) => x.id));
-      out.leadTemplates = [...out.leadTemplates, ...DEFAULT_LEAD_EMAILS.filter((x) => !have.has(x.id))];
+      const added = [...version < 2 ? DEFAULT_LEAD_EMAILS : [], ...DEFAULT_LEAD_TEMPLATES.filter((x) => x.stageId === OPEN_WEEK.id)];
+      out.leadTemplates = [...out.leadTemplates, ...added.filter((x) => !have.has(x.id))];
     }
     out.replyTemplates = out.replyTemplates.map((x) => ({ id: x.id, name: x.name, keywords: str2(x.keywords, 1e3), body: str2(x.body, 5e3) }));
     out.leadTemplates = out.leadTemplates.map((x) => ({

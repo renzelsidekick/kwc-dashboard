@@ -135,12 +135,13 @@ export default function Settings() {
           help="The columns on the Pipeline page, in order. Mark which stage means won and which means lost so conversion is counted correctly. Each stage can remind you when to follow up, and when to move a lead to the lost stage if they haven't replied."
           itemLabel="stage"
           usedBy="leads"
-          blank={{ name: '', type: 'open', checkDays: '', abandonDays: '' }}
+          blank={{ name: '', type: 'open', checkDays: '', abandonDays: '', quickMove: false }}
           fields={[
             { key: 'name', label: 'Name', required: true },
             { key: 'type', label: 'Type', type: 'select', options: STAGE_TYPES, required: true },
             { key: 'checkDays', label: 'Follow up every (days)', type: 'number', help: 'Counted from the last contact. Blank means no reminder. Won stages never get reminders.' },
             { key: 'abandonDays', label: 'Suggest abandoning after (days)', type: 'number', help: 'Days in this stage with no reply. Only for in-progress stages. Blank means never.' },
+            { key: 'quickMove', label: 'Quick move button', type: 'checkbox', checkLabel: 'Show a “Move to …” button on every lead', full: true },
           ]}
           describe={(x) =>
             [
@@ -148,6 +149,7 @@ export default function Settings() {
               x.type === 'won' ? 'no reminders' : '',
               x.type !== 'won' && x.checkDays ? `follow up every ${x.checkDays} day${x.checkDays === 1 ? '' : 's'}` : '',
               x.abandonDays && x.type === 'open' ? `abandon after ${x.abandonDays} days with no reply` : '',
+              x.quickMove ? 'quick move button' : '',
             ].filter(Boolean).join(' · ')
           }
         />

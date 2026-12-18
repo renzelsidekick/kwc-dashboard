@@ -94,7 +94,13 @@ export const leadTemplatesFor = (templates, lead, channel) =>
     .filter((t) => t.channel === channel && (!t.stageId || t.stageId === lead.stageId))
     .sort((a, b) => (a.stageId ? 0 : 1) - (b.stageId ? 0 : 1));
 
+export const OPEN_WEEK = { id: 'stg-openweek', name: 'KWC Open Week', type: 'open', checkDays: 3, abandonDays: '', quickMove: true };
+
 export const DEFAULT_LEAD_TEMPLATES = [
+  { id: 'lt-openweek-sms', stageId: 'stg-openweek', channel: 'sms', name: 'Open Week invite', subject: '',
+    body: "Hi {first}! It's {sender} from Kilmore Wellness Centre 😊 It's KWC Open Week and we'd love you to come in and try a class with us. Would you like me to book you in? Just reply with a day and time that suits." },
+  { id: 'lt-openweek-email', stageId: 'stg-openweek', channel: 'email', name: 'Open Week invite', subject: "You're invited to KWC Open Week, {first}",
+    body: "Hi {first},\n\nIt's KWC Open Week at Kilmore Wellness Centre, and we'd love you to come in and try a class with us.\n\nJust reply with the days and times that suit you and I'll book you in.\n\nSee you soon,\n{sender}\nKilmore Wellness Centre" },
   { id: 'lt-new-sms', stageId: 'stg-new', channel: 'sms', name: 'Welcome', subject: '',
     body: "Hi {first}! It's {sender} from Kilmore Wellness Centre 😊 Thanks for your interest in Pilates with us. Would you like me to book your first class? Just reply here and I'll find a time that suits you." },
   { id: 'lt-new-email', stageId: 'stg-new', channel: 'email', name: 'Welcome', subject: 'Welcome to KWC, {first}',
@@ -118,6 +124,7 @@ export const DEFAULT_STAGE_TIMING = {
   'stg-done': { checkDays: 2, abandonDays: 14 },
   'stg-won': { checkDays: '', abandonDays: '' },
   'stg-lost': { checkDays: 30, abandonDays: '' },
+  'stg-openweek': { checkDays: 3, abandonDays: '' },
 };
 
 // Email follow-ups for each of KWC's stages (added to saved settings once, see dataShape.js).

@@ -2,7 +2,7 @@
 import { defaultSettings } from './sampleData.js';
 import { isHexColour } from './utils.js';
 import { DEFAULT_OUTCOMES, DEFAULT_TEMPLATES, TEMPLATE_FOR } from './redflag/logic.js';
-import { DEFAULT_LEAD_EMAILS, DEFAULT_LEAD_TEMPLATES, DEFAULT_REPLY_TEMPLATES, DEFAULT_STAGE_TIMING } from './reminders.js';
+import { DEFAULT_LEAD_EMAILS, DEFAULT_LEAD_TEMPLATES, DEFAULT_REPLY_TEMPLATES, DEFAULT_STAGE_TIMING, OPEN_WEEK } from './reminders.js';
 
 // Red flag lists start with KWC's templates and outcomes; everything else can start empty.
 const RF_LISTS = { rfTemplates: DEFAULT_TEMPLATES, rfOutcomes: DEFAULT_OUTCOMES, leadTemplates: [...DEFAULT_LEAD_TEMPLATES, ...DEFAULT_LEAD_EMAILS], replyTemplates: DEFAULT_REPLY_TEMPLATES };
@@ -52,8 +52,16 @@ export function cleanSettings(s) {
       type: ['open', 'won', 'lost'].includes(x.type) ? x.type : 'open',
       checkDays: dayCount(timing.checkDays),
       abandonDays: dayCount(timing.abandonDays),
+      // shows a "Move to …" button in every lead's update options
+      quickMove: x.quickMove === undefined ? x.type === 'lost' || x.id === OPEN_WEEK.id : !!x.quickMove,
     };
   });
+  // KWC Open Week stage, added once to pipelines saved before it existed (before the first lost stage)
+  out.stagesVersion = 2;
+  if ((Number(src.stagesVersion) || 1) < 2 && out.stages.length && !out.stages.some((x) => x.id === OPEN_WEEK.id || /open week/i.test(x.name))) {
+    const at = out.stages.findIndex((x) => x.type === 'lost');
+    out.stages.splice(at < 0 ? out.stages.length : at, 0, { ...OPEN_WEEK });
+  }
   out.membershipTypes = out.membershipTypes.map((x) => ({ ...x, price: x.price === '' || x.price == null || isNaN(Number(x.price)) ? '' : Number(x.price) }));
   out.memberStatuses = out.memberStatuses.map((x) => ({ ...x, countsAsActive: !!x.countsAsActive }));
   const forValues = TEMPLATE_FOR.map((x) => x.value);
@@ -66,10 +74,12 @@ export function cleanSettings(s) {
     body: str(x.body, 5000),
   }));
   // templates added in later versions are added once to settings saved before them
-  out.templatesVersion = 2;
-  if ((Number(src.templatesVersion) || 1) < 2 && Array.isArray(src.leadTemplates)) {
+  out.templatesVersion = 3;
+  const version = Number(src.templatesVersion) || 1;
+  if (version < 3 && Array.isArray(src.leadTemplates)) {
     const have = new Set(out.leadTemplates.map((x) => x.id));
-    out.leadTemplates = [...out.leadTemplates, ...DEFAULT_LEAD_EMAILS.filter((x) => !have.has(x.id))];
+    const added = [...(version < 2 ? DEFAULT_LEAD_EMAILS : []), ...DEFAULT_LEAD_TEMPLATES.filter((x) => x.stageId === OPEN_WEEK.id)];
+    out.leadTemplates = [...out.leadTemplates, ...added.filter((x) => !have.has(x.id))];
   }
   out.replyTemplates = out.replyTemplates.map((x) => ({ id: x.id, name: x.name, keywords: str(x.keywords, 1000), body: str(x.body, 5000) }));
   out.leadTemplates = out.leadTemplates.map((x) => ({

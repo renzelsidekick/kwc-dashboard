@@ -21,6 +21,7 @@ export const defaultSettings = {
     { id: 'stg-trial', name: 'Trial Started', type: 'open' },
     { id: 'stg-done', name: 'Trial Completed', type: 'open' },
     { id: 'stg-won', name: 'Won', type: 'won' },
+    { id: 'stg-openweek', name: 'KWC Open Week', type: 'open' },
     { id: 'stg-lost', name: 'Abandoned', type: 'lost' },
   ],
   membershipTypes: [
