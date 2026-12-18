@@ -16,7 +16,8 @@ const days = (v) => (v === '' || v == null || isNaN(Number(v)) || Number(v) <= 0
 // kind: 'abandon' (no reply for too long), 'due' (follow up today or overdue), 'upcoming'.
 export function leadReminder(lead, settings) {
   const stage = settings.stages.find((s) => s.id === lead.stageId);
-  if (!stage) return null;
+  // won stages are the end of the line: no follow-ups or reminders
+  if (!stage || stage.type === 'won') return null;
   const today = localDate();
   const lastTouch = latest(lead.lastContact, lead.createdDate);
   const abandonAfter = stage.type === 'open' ? days(stage.abandonDays) : 0;
@@ -94,6 +95,6 @@ export const DEFAULT_STAGE_TIMING = {
   'stg-new': { checkDays: 1, abandonDays: 14 },
   'stg-trial': { checkDays: 3, abandonDays: '' },
   'stg-done': { checkDays: 2, abandonDays: 14 },
-  'stg-won': { checkDays: 14, abandonDays: '' },
+  'stg-won': { checkDays: '', abandonDays: '' },
   'stg-lost': { checkDays: 30, abandonDays: '' },
 };

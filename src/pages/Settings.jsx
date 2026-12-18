@@ -139,13 +139,14 @@ export default function Settings() {
           fields={[
             { key: 'name', label: 'Name', required: true },
             { key: 'type', label: 'Type', type: 'select', options: STAGE_TYPES, required: true },
-            { key: 'checkDays', label: 'Follow up every (days)', type: 'number', help: 'Counted from the last contact. Blank means no reminder.' },
+            { key: 'checkDays', label: 'Follow up every (days)', type: 'number', help: 'Counted from the last contact. Blank means no reminder. Won stages never get reminders.' },
             { key: 'abandonDays', label: 'Suggest abandoning after (days)', type: 'number', help: 'Days in this stage with no reply. Only for in-progress stages. Blank means never.' },
           ]}
           describe={(x) =>
             [
               STAGE_TYPES.find((t) => t.value === x.type)?.label,
-              x.checkDays ? `follow up every ${x.checkDays} day${x.checkDays === 1 ? '' : 's'}` : '',
+              x.type === 'won' ? 'no reminders' : '',
+              x.type !== 'won' && x.checkDays ? `follow up every ${x.checkDays} day${x.checkDays === 1 ? '' : 's'}` : '',
               x.abandonDays && x.type === 'open' ? `abandon after ${x.abandonDays} days with no reply` : '',
             ].filter(Boolean).join(' · ')
           }

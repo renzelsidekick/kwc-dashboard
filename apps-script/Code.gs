@@ -317,7 +317,7 @@ var KWC = (() => {
     "stg-new": { checkDays: 1, abandonDays: 14 },
     "stg-trial": { checkDays: 3, abandonDays: "" },
     "stg-done": { checkDays: 2, abandonDays: 14 },
-    "stg-won": { checkDays: 14, abandonDays: "" },
+    "stg-won": { checkDays: "", abandonDays: "" },
     "stg-lost": { checkDays: 30, abandonDays: "" }
   };
 
