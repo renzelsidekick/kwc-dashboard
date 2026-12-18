@@ -149,7 +149,9 @@ const permsOf = (u) => (u.role === 'admin' ? { ...ALL } : cleanPermissions(u.per
 const AREA = { leads: 'pipeline', members: 'members' };
 const canRead = (p, kind) => p[AREA[kind]] !== 'none';
 const canEdit = (p, kind) => p[AREA[kind]] === 'edit';
-const leadVisible = (u, p, lead) => p.leadScope !== 'own' || (!!u.staff_id && lead.ownerId === u.staff_id);
+const ownsLead = (u, p, lead) => p.leadScope !== 'own' || (!!u.staff_id && lead.ownerId === u.staff_id);
+// people who only see their own leads also see leads they've been asked to call
+const leadVisible = (u, p, lead) => ownsLead(u, p, lead) || (!!u.staff_id && lead.callBy === u.staff_id);
 function stripContacts(r) {
   return { ...r, email: '', phone: '', _contactsHidden: true };
 }
@@ -552,7 +554,8 @@ function handle(req) {
         const existing = row ? JSON.parse(row.data) : null;
         if (kind === 'leads' && p.leadScope === 'own') {
           if (existing && !leadVisible(user, p, existing)) fail(403, 'This lead belongs to someone else.');
-          record.ownerId = user.staff_id;
+          // a caller who isn't the owner can update the lead, but not take it over
+          record.ownerId = existing && !ownsLead(user, p, existing) ? existing.ownerId : user.staff_id;
         }
         if (!p.contactDetails) record = keepContacts(record, existing);
         saveRecord(kind, record, row);
@@ -568,7 +571,7 @@ function handle(req) {
       return withLock(() => {
         const row = findRecordRow(kind, req.id);
         if (row) {
-          if (kind === 'leads' && !leadVisible(user, p, JSON.parse(row.data))) fail(403, 'This lead belongs to someone else.');
+          if (kind === 'leads' && !ownsLead(user, p, JSON.parse(row.data))) fail(403, 'This lead belongs to someone else.');
           deleteRows('Records', [row]);
           log(user.username, `Deleted ${kind === 'leads' ? 'lead' : 'member'}`, recordName(kind, JSON.parse(row.data)));
         }

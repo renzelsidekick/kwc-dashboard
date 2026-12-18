@@ -10,12 +10,14 @@ import SignIn from './pages/SignIn.jsx';
 import Connect from './pages/Connect.jsx';
 import Activity from './pages/Activity.jsx';
 import RedFlags from './pages/RedFlags.jsx';
-import { dueReminders } from './reminders.js';
+import Calls from './pages/Calls.jsx';
+import { callsDue, dueReminders } from './reminders.js';
 import { localDate } from './utils.js';
 
 const PAGES = [
   { id: 'overview', label: 'Overview', icon: '◎', Component: Overview, allowed: (p) => p.overview === 'view' },
   { id: 'pipeline', label: 'Pipeline', icon: '▤', Component: Pipeline, allowed: (p) => p.pipeline !== 'none' },
+  { id: 'calls', label: 'Calls', icon: '☏', Component: Calls, allowed: (p) => p.pipeline !== 'none' },
   { id: 'members', label: 'Members', icon: '☺', Component: Members, allowed: (p) => p.members !== 'none' },
   { id: 'redflags', label: 'Red flags', icon: '⚐', Component: RedFlags, allowed: (p) => !!p.redflags && p.redflags !== 'none' },
   { id: 'team', label: 'Team', icon: '⚑', Component: Team, admin: true },
@@ -51,7 +53,9 @@ function Shell() {
   // Follow-up reminders: a count on Pipeline, and one phone/computer notification a day while the dashboard is open.
   const seesPipeline = perms.pipeline && perms.pipeline !== 'none';
   const due = seesPipeline ? dueReminders(data.leads, data.settings) : [];
-  const dueKey = due.map((d) => d.lead.id).join(',');
+  // calls due today or overdue: your own if your login is linked to a staff name, otherwise everyone's
+  const myCalls = seesPipeline ? callsDue(data.leads, user.staffId || '') : [];
+  const dueKey = [...due.map((d) => d.lead.id), ...myCalls.map((l) => `call-${l.id}`)].join(',');
   useEffect(() => {
     if (!dueKey || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
     const storeKey = 'kwc-dashboard-notified';
@@ -63,19 +67,23 @@ function Shell() {
     }
     const today = localDate();
     const already = new Set(seen.date === today ? seen.ids : []);
-    const fresh = due.filter((d) => !already.has(d.lead.id));
+    const items = [
+      ...myCalls.map((l) => ({ id: `call-${l.id}`, text: `Call ${l.name}${l.callNote ? `: ${l.callNote}` : ''}` })),
+      ...due.map((d) => ({ id: d.lead.id, text: `${d.lead.name}: ${d.r.text}` })),
+    ];
+    const fresh = items.filter((d) => !already.has(d.id));
     if (!fresh.length) return;
     try {
-      const n = new Notification(`${fresh.length} follow-up${fresh.length === 1 ? '' : 's'} due`, {
-        body: fresh.slice(0, 4).map((d) => `${d.lead.name}: ${d.r.text}`).join('\n') + (fresh.length > 4 ? `\n…and ${fresh.length - 4} more` : ''),
+      const n = new Notification(`${fresh.length} reminder${fresh.length === 1 ? '' : 's'} for today`, {
+        body: fresh.slice(0, 4).map((d) => d.text).join('\n') + (fresh.length > 4 ? `\n…and ${fresh.length - 4} more` : ''),
         tag: 'kwc-follow-ups',
       });
       n.onclick = () => {
         window.focus();
-        window.location.hash = '#/pipeline';
+        window.location.hash = fresh[0].id.startsWith('call-') ? '#/calls' : '#/pipeline';
         n.close();
       };
-      localStorage.setItem(storeKey, JSON.stringify({ date: today, ids: [...already, ...fresh.map((d) => d.lead.id)] }));
+      localStorage.setItem(storeKey, JSON.stringify({ date: today, ids: [...already, ...fresh.map((d) => d.id)] }));
     } catch {
       /* some phones only allow notifications from an installed app */
     }
@@ -115,6 +123,7 @@ function Shell() {
             >
               <span className="nav-icon" aria-hidden>{p.icon}</span>
               {p.label}
+              {p.id === 'calls' && myCalls.length > 0 && <span className="nav-badge" aria-label={`${myCalls.length} calls due`}>{myCalls.length}</span>}
               {p.id === 'pipeline' && due.length > 0 && <span className="nav-badge" aria-label={`${due.length} follow-ups due`}>{due.length}</span>}
             </a>
           ))}

@@ -468,7 +468,7 @@ var KWC = (() => {
     return out;
   }
   var MEMBER_FIELDS = ["firstName", "lastName", "email", "phone", "membershipTypeId", "statusId", "joinDate", "notes"];
-  var LEAD_FIELDS = ["name", "email", "phone", "stageId", "sourceId", "ownerId", "createdDate", "lastContact", "lastReply", "latestReply", "nextFollowUp", "stageSince", "notes"];
+  var LEAD_FIELDS = ["name", "email", "phone", "stageId", "sourceId", "ownerId", "createdDate", "lastContact", "lastReply", "latestReply", "nextFollowUp", "stageSince", "callBy", "callDate", "callNote", "callDone", "notes"];
   var RECORD_FIELDS = { members: MEMBER_FIELDS, leads: LEAD_FIELDS };
   function cleanRecord(kind, r) {
     const out = { id: str2(r == null ? void 0 : r.id, 100) || newId(kind) };
@@ -600,7 +600,8 @@ var KWC = (() => {
   var AREA = { leads: "pipeline", members: "members" };
   var canRead = (p, kind) => p[AREA[kind]] !== "none";
   var canEdit = (p, kind) => p[AREA[kind]] === "edit";
-  var leadVisible = (u, p, lead) => p.leadScope !== "own" || !!u.staff_id && lead.ownerId === u.staff_id;
+  var ownsLead = (u, p, lead) => p.leadScope !== "own" || !!u.staff_id && lead.ownerId === u.staff_id;
+  var leadVisible = (u, p, lead) => ownsLead(u, p, lead) || !!u.staff_id && lead.callBy === u.staff_id;
   function stripContacts(r) {
     return { ...r, email: "", phone: "", _contactsHidden: true };
   }
@@ -951,7 +952,7 @@ var KWC = (() => {
           const existing = row ? JSON.parse(row.data) : null;
           if (kind === "leads" && p.leadScope === "own") {
             if (existing && !leadVisible(user, p, existing)) fail(403, "This lead belongs to someone else.");
-            record.ownerId = user.staff_id;
+            record.ownerId = existing && !ownsLead(user, p, existing) ? existing.ownerId : user.staff_id;
           }
           if (!p.contactDetails) record = keepContacts(record, existing);
           saveRecord(kind, record, row);
@@ -966,7 +967,7 @@ var KWC = (() => {
         return withLock(() => {
           const row = findRecordRow(kind, req.id);
           if (row) {
-            if (kind === "leads" && !leadVisible(user, p, JSON.parse(row.data))) fail(403, "This lead belongs to someone else.");
+            if (kind === "leads" && !ownsLead(user, p, JSON.parse(row.data))) fail(403, "This lead belongs to someone else.");
             deleteRows("Records", [row]);
             log(user.username, `Deleted ${kind === "leads" ? "lead" : "member"}`, recordName(kind, JSON.parse(row.data)));
           }

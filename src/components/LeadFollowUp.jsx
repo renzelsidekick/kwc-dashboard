@@ -2,7 +2,7 @@ import { useState } from 'react';
 import Modal from './Modal.jsx';
 import { useStore, nameOf } from '../store.jsx';
 import { copyText } from '../redflag/copy.js';
-import { fillLeadTemplate, leadReminder, leadTemplatesFor, matchReplyTemplate } from '../reminders.js';
+import { callState, fillLeadTemplate, leadReminder, leadTemplatesFor, matchReplyTemplate } from '../reminders.js';
 import { daysSince, formatDate, localDate } from '../utils.js';
 
 // Follow-up for one lead: reminder, quick actions and a copy-ready message.
@@ -21,6 +21,8 @@ export default function LeadFollowUp({ lead, onClose, onEdit }) {
   const [edited, setEdited] = useState({ body: null, subject: null });
   const [snooze, setSnooze] = useState(lead.nextFollowUp || '');
   const [copyBox, setCopyBox] = useState('');
+  const [call, setCall] = useState({ callBy: lead.callBy || '', callDate: lead.callDate || '', callNote: lead.callNote || '' });
+  const cs = callState(lead);
   const list = leadTemplatesFor(templates, lead, channel);
   const t = list.find((x) => x.id === pick) || list[0];
   const body = edited.body ?? (t ? fillLeadTemplate(t.body, lead, s, sender) : '');
@@ -94,6 +96,49 @@ export default function LeadFollowUp({ lead, onClose, onEdit }) {
             </div>
           </div>
         )}
+
+        <div className="rf-sec">
+          <h4 className="label">Phone call</h4>
+          {cs && (
+            <p className={`reminder-box ${cs === 'overdue' ? 'bad' : cs === 'today' ? 'warn' : ''}`}>
+              {nameOf(s.staff, lead.callBy, 'Someone')} {cs === 'done' ? `called on ${formatDate(lead.callDone)}` : `to call ${cs === 'today' ? 'today' : `on ${formatDate(lead.callDate)}`}${cs === 'overdue' ? ' (overdue)' : ''}`}
+              {lead.callNote ? ` · ${lead.callNote}` : ''}
+            </p>
+          )}
+          {canEdit && (
+            <>
+              <div className="rf-row">
+                <select className="grow" aria-label="Who will call" value={call.callBy} onChange={(e) => setCall({ ...call, callBy: e.target.value })}>
+                  <option value="">Who will call?</option>
+                  {s.staff.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+                <input className="grow" type="date" aria-label="Call on" value={call.callDate} onChange={(e) => setCall({ ...call, callDate: e.target.value })} />
+              </div>
+              <input aria-label="Call note" placeholder="What the call is about (optional)" value={call.callNote} onChange={(e) => setCall({ ...call, callNote: e.target.value })} />
+              <div className="rf-row">
+                <button
+                  type="button"
+                  className="btn btn-small btn-outline"
+                  disabled={!call.callBy || !call.callDate}
+                  onClick={() => update({ ...call, callDone: '' }, `${nameOf(s.staff, call.callBy)} will call ${lead.name} on ${formatDate(call.callDate)}.`)}
+                >
+                  Schedule call
+                </button>
+                {cs && cs !== 'done' && (
+                  <button type="button" className="btn btn-small btn-navy" onClick={() => update({ callDone: localDate(), lastContact: localDate(), nextFollowUp: '' }, `Marked the call to ${lead.name} as done.`)}>
+                    Call done
+                  </button>
+                )}
+                {cs && (
+                  <button type="button" className="btn btn-small btn-danger-ghost" onClick={() => update({ callBy: '', callDate: '', callNote: '', callDone: '' }, 'Call removed.')}>
+                    Remove call
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+          {!canEdit && !cs && <p className="muted small">No call scheduled.</p>}
+        </div>
 
         <div className="rf-sec">
           <h4 className="label">Their latest reply</h4>

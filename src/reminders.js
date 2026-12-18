@@ -149,3 +149,15 @@ export function matchReplyTemplate(templates, reply) {
   });
   return best || templates.find((t) => !String(t.keywords || '').trim()) || templates[0] || null;
 }
+
+// ---------- Scheduled calls ----------
+// A lead can be given to a staff member (callBy) to phone on a date (callDate).
+// callDone holds the date the call was made, for that scheduled date.
+export function callState(lead) {
+  if (!lead.callBy || !isDate(lead.callDate)) return null;
+  if (isDate(lead.callDone)) return 'done';
+  const late = daysSince(lead.callDate);
+  return late > 0 ? 'overdue' : late === 0 ? 'today' : 'upcoming';
+}
+export const callsDue = (leads, staffId) =>
+  leads.filter((l) => ['overdue', 'today'].includes(callState(l)) && (!staffId || l.callBy === staffId));
