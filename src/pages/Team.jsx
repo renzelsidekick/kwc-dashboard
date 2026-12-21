@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { call, nameOf, useStore } from '../store.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import Modal, { ConfirmDialog } from '../components/Modal.jsx';
+import { copyText } from '../redflag/copy.js';
 
 const AREA_LEVELS = [
   { value: 'edit', label: 'View and edit' },
@@ -55,6 +56,7 @@ function PersonEditor({ person, staff, onClose, onSaved, onDelete, isSelf }) {
     staffId: person.staffId || '',
     active: person.active !== false,
     permissions: { ...DEFAULT_PERMS, ...(person.role === 'admin' ? {} : person.permissions) },
+    approving: !!person.approving,
     password: isNew ? randomPassword() : '',
   });
   const [error, setError] = useState('');
@@ -72,6 +74,7 @@ function PersonEditor({ person, staff, onClose, onSaved, onDelete, isSelf }) {
     setBusy(true);
     try {
       const body = { ...form };
+      delete body.approving;
       if (!body.password) delete body.password;
       const r = isNew ? await call('createUser', body) : await call('updateUser', { ...body, id: person.id });
       onSaved(r.user, form.password);
@@ -83,7 +86,7 @@ function PersonEditor({ person, staff, onClose, onSaved, onDelete, isSelf }) {
 
   return (
     <Modal
-      title={isNew ? 'Add a person' : `Edit ${person.name || person.username}`}
+      title={isNew ? 'Add a person' : form.approving ? `Approve ${person.name || person.username}` : `Edit ${person.name || person.username}`}
       onClose={onClose}
       footer={
         <>
@@ -91,7 +94,7 @@ function PersonEditor({ person, staff, onClose, onSaved, onDelete, isSelf }) {
             <button className="btn btn-danger-ghost push-left" type="button" onClick={onDelete}>Delete</button>
           )}
           <button className="btn btn-ghost" type="button" onClick={onClose}>Cancel</button>
-          <button className="btn btn-coral" type="submit" form="person-form" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+          <button className="btn btn-coral" type="submit" form="person-form" disabled={busy}>{busy ? 'Saving…' : form.approving ? 'Approve' : 'Save'}</button>
         </>
       }
     >
@@ -246,8 +249,46 @@ export default function Team() {
         eyebrow="Admin"
         title="Team"
         subtitle="Who can sign in, and what each person can see."
-        actions={<button className="btn btn-coral" onClick={() => setEditing({})}>+ Add person</button>}
+        actions={
+          <>
+            <button
+              className="btn btn-light"
+              onClick={() =>
+                copyText(`${siteUrl}#/register`).then(
+                  () => notify('Sign-up link copied. Send it to them, then approve their request here.'),
+                  () => notify(`Sign-up link: ${siteUrl}#/register`)
+                )
+              }
+            >
+              Copy sign-up link
+            </button>
+            <button className="btn btn-coral" onClick={() => setEditing({})}>+ Add person</button>
+          </>
+        }
       />
+
+      {users && users.some((u) => u.pending) && (
+        <section className="card due-card">
+          <div className="card-head">
+            <div>
+              <div className="label">Waiting for approval</div>
+              <p className="muted small">These people asked for an account. Approve to choose what they can see, or decline to remove the request.</p>
+            </div>
+          </div>
+          <ul className="rf-list">
+            {users.filter((u) => u.pending).map((u) => (
+              <li key={u.id}>
+                <div className="grow">
+                  <div className="strong">{u.name || u.username}</div>
+                  <div className="muted small">{u.username}{u.createdAt ? ` · asked ${new Date(u.createdAt).toLocaleDateString('en-AU')}` : ''}</div>
+                </div>
+                <button className="btn btn-small btn-coral" onClick={() => setEditing({ ...u, active: true, permissions: { ...DEFAULT_PERMS, redflags: 'none' }, approving: true })}>Approve</button>
+                <button className="btn btn-small btn-danger-ghost" onClick={() => setDeleting(u)}>Decline</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="card">
         {loadError && <p className="error">{loadError}</p>}
@@ -259,7 +300,7 @@ export default function Team() {
                 <tr><th>Person</th><th>Role</th><th>Access</th><th>Status</th><th aria-label="Actions" /></tr>
               </thead>
               <tbody>
-                {users.map((u) => (
+                {users.filter((u) => !u.pending).map((u) => (
                   <tr key={u.id}>
                     <td>
                       <div className="strong">{u.name || '—'}{u.id === me.id && <span className="muted small"> (you)</span>}</div>

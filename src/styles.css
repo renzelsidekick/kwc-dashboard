@@ -402,3 +402,4 @@ a.btn { display: inline-block; text-decoration: none; }
 .nav-item.active .nav-badge { background: var(--white); color: var(--coral); }
 .schedule-box { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 18px; background: #f7f9fc; border: 1px solid var(--border); }
 .schedule-box input { background: var(--white); }
+.notice { background: #e3f4ea; color: #1d6b3f; border-radius: 14px; padding: 12px 14px; font-weight: 600; margin: 0; }

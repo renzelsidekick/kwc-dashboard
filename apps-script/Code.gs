@@ -523,7 +523,7 @@ var KWC = (() => {
   var MAX_FAILED = 8;
   var LOCK_MINUTES = 15;
   var TABS = {
-    Users: ["id", "username", "name", "role", "permissions", "staff_id", "password_hash", "salt", "active", "failed_logins", "locked_until", "created_at"],
+    Users: ["id", "username", "name", "role", "permissions", "staff_id", "password_hash", "salt", "active", "failed_logins", "locked_until", "created_at", "pending"],
     Sessions: ["token_hash", "user_id", "expires"],
     Records: ["kind", "id", "data", "updated_at"],
     Meta: ["key", "value"],
@@ -544,6 +544,7 @@ var KWC = (() => {
   };
   var book;
   var ss = () => book = book || SpreadsheetApp.getActiveSpreadsheet();
+  var checkedHeaders = {};
   function tab(name) {
     let sh = ss().getSheetByName(name);
     if (!sh) {
@@ -551,7 +552,11 @@ var KWC = (() => {
       sh.getRange(1, 1, 1, TABS[name].length).setValues([TABS[name]]);
       sh.setFrozenRows(1);
       if (name === "Users" || name === "Sessions") sh.hideSheet();
+    } else if (!checkedHeaders[name]) {
+      const have = sh.getRange(1, 1, 1, TABS[name].length).getValues()[0];
+      if (have.some((h, i) => h !== TABS[name][i])) sh.getRange(1, 1, 1, TABS[name].length).setValues([TABS[name]]);
     }
+    checkedHeaders[name] = true;
     return sh;
   }
   function readAll(name) {
@@ -650,17 +655,18 @@ var KWC = (() => {
       staff_id: String(row.staff_id || ""),
       permissions,
       active: row.active === true || row.active === "TRUE" || row.active === 1 || row.active === "1",
+      pending: row.pending === true || row.pending === "TRUE",
       failed_logins: Number(row.failed_logins) || 0,
       locked_until: Number(row.locked_until) || 0
     };
   }
   var users = () => readAll("Users").map(parseUser);
   function saveUser(u) {
-    writeRow("Users", { ...u, permissions: JSON.stringify(u.permissions || {}), active: u.active ? "TRUE" : "FALSE" });
+    writeRow("Users", { ...u, permissions: JSON.stringify(u.permissions || {}), active: u.active ? "TRUE" : "FALSE", pending: u.pending ? "TRUE" : "FALSE" });
   }
   var publicUser = (u) => {
     var _a;
-    return { id: u.id, username: u.username, name: String((_a = u.name) != null ? _a : ""), role: u.role, staffId: u.staff_id, active: u.active, permissions: permsOf(u) };
+    return { id: u.id, username: u.username, name: String((_a = u.name) != null ? _a : ""), role: u.role, staffId: u.staff_id, active: u.active, pending: !!u.pending, permissions: permsOf(u), createdAt: Number(u.created_at) || 0 };
   };
   function startSession(user) {
     const token = randomHex();
@@ -936,11 +942,43 @@ var KWC = (() => {
         });
         fail(401, generic);
       }
-      if (!user2.active) fail(403, "This account has been turned off. Ask your admin.");
+      if (!user2.active) fail(403, user2.pending ? "Your account is waiting for your admin to approve it." : "This account has been turned off. Ask your admin.");
       return withLock(() => {
         if (user2.failed_logins || user2.locked_until) saveUser({ ...user2, failed_logins: 0, locked_until: 0 });
         log(user2.username, "Signed in");
         return { user: publicUser(user2), token: startSession(user2) };
+      });
+    }
+    if (action === "register") {
+      return withLock(() => {
+        const all = users();
+        if (!all.length) fail(409, "The admin account needs to be set up first.");
+        if (all.filter((u) => u.pending).length >= 20) fail(429, "There are already lots of requests waiting. Ask your admin to approve or decline them first.");
+        const username = normaliseUsername(req.username);
+        if (!validUsername(username)) fail(400, "Usernames need 3 to 60 letters or numbers (dots, dashes and underscores are fine, no spaces).");
+        if (all.some((u) => u.username === username)) fail(409, "That username is already taken. Try another one.");
+        const name = String(req.name || "").trim().slice(0, 100);
+        if (!name) fail(400, "Please enter your name.");
+        if (!validPassword(req.password)) fail(400, "Use a password of at least 8 characters.");
+        const { hash, salt } = hashPassword(req.password);
+        saveUser({
+          id: newId("user"),
+          username,
+          name,
+          role: "staff",
+          // nothing is visible until the admin chooses
+          permissions: { overview: "none", pipeline: "none", members: "none", redflags: "none", leadScope: "own", contactDetails: false },
+          staff_id: "",
+          password_hash: hash,
+          salt,
+          active: false,
+          pending: true,
+          failed_logins: 0,
+          locked_until: 0,
+          created_at: Date.now()
+        });
+        log(username, "Asked for an account", name);
+        return { ok: true };
       });
     }
     if (action === "logout") {
@@ -1099,6 +1137,7 @@ var KWC = (() => {
           if (req.active !== void 0) {
             if (!req.active && isLastAdmin) fail(400, "You cannot turn off the only admin.");
             next.active = !!req.active;
+            if (next.active) next.pending = false;
           }
           if (req.permissions !== void 0) next.permissions = cleanPermissions(req.permissions);
           if (req.staffId !== void 0) next.staff_id = String(req.staffId).slice(0, 100);
@@ -1113,7 +1152,7 @@ var KWC = (() => {
             newPassword = true;
           }
           saveUser(next);
-          log(user.username, "Changed a person", `${next.username}${newPassword ? " (new password)" : ""}${next.active ? "" : " (turned off)"}`);
+          log(user.username, target.pending && !next.pending ? "Approved an account" : "Changed a person", `${next.username}${newPassword ? " (new password)" : ""}${next.active ? "" : " (turned off)"}`);
           if (newPassword || next.active === false) endSessions(target.id, target.id === user.id ? tokenHash : "");
           return { user: publicUser(next) };
         });

@@ -1,10 +1,21 @@
 import { useState } from 'react';
-import { useStore } from '../store.jsx';
+import { call, useStore } from '../store.jsx';
 
-// Sign-in screen, or the one-time "create the admin account" screen.
+const wantsRegister = () => /^#\/?register/.test(window.location.hash);
+
+// Sign-in screen, the "ask for an account" screen, or the one-time "create the admin account" screen.
 export default function SignIn({ mode }) {
   const { login, setup, adminSet } = useStore();
+  const [register, setRegister] = useState(() => mode !== 'setup' && wantsRegister());
+  const [sent, setSent] = useState(false);
   const isSetup = mode === 'setup';
+  const isNew = isSetup || register;
+  const switchTo = (reg) => {
+    setRegister(reg);
+    setError('');
+    setSent(false);
+    window.history.replaceState(null, '', reg ? '#/register' : '#/');
+  };
   const [form, setForm] = useState({ name: '', username: '', password: '', confirm: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -13,9 +24,16 @@ export default function SignIn({ mode }) {
   const submit = async (e) => {
     e.preventDefault();
     setError('');
-    if (isSetup && form.password !== form.confirm) return setError('The two passwords do not match.');
+    if (isNew && form.password !== form.confirm) return setError('The two passwords do not match.');
     setBusy(true);
     try {
+      if (register) {
+        await call('register', { name: form.name, username: form.username, password: form.password });
+        setSent(true);
+        setBusy(false);
+        setForm({ name: '', username: '', password: '', confirm: '' });
+        return;
+      }
       if (isSetup) await setup({ name: form.name, username: form.username, password: form.password });
       else await login({ username: form.username, password: form.password });
     } catch (err) {
@@ -28,16 +46,23 @@ export default function SignIn({ mode }) {
     <div className="center-screen auth-bg">
       <form className="card auth-card" onSubmit={submit}>
         <div className="auth-logo">KWC</div>
-        <h1 className="title-italic">{isSetup ? 'Create the admin account' : 'Sign in'}</h1>
+        <h1 className="title-italic">{isSetup ? 'Create the admin account' : register ? 'Ask for an account' : 'Sign in'}</h1>
         <p className="muted">
           {isSetup
             ? 'This runs once. Use the admin username you set in Apps Script. You can add your team after this.'
-            : 'Use the username and password your admin gave you.'}
+            : register
+              ? 'Choose your own username and password. Your admin approves your account and chooses what you can see.'
+              : 'Use your username and password.'}
         </p>
+        {sent && (
+          <p className="notice" role="status">
+            Thanks! Your request has been sent. You can sign in once your admin approves it.
+          </p>
+        )}
         {isSetup && !adminSet && (
           <p className="error">The ADMIN_USERNAME script property isn't set in Apps Script yet. Add it, then reload this page.</p>
         )}
-        {isSetup && (
+        {isNew && (
           <div className="field">
             <label className="label" htmlFor="auth-name">Your name</label>
             <input id="auth-name" autoComplete="name" value={form.name} onChange={set('name')} />
@@ -61,14 +86,14 @@ export default function SignIn({ mode }) {
           <input
             id="auth-password"
             type="password"
-            autoComplete={isSetup ? 'new-password' : 'current-password'}
+            autoComplete={isNew ? 'new-password' : 'current-password'}
             required
-            minLength={isSetup ? 8 : undefined}
+            minLength={isNew ? 8 : undefined}
             value={form.password}
             onChange={set('password')}
           />
         </div>
-        {isSetup && (
+        {isNew && (
           <div className="field">
             <label className="label" htmlFor="auth-confirm">Type the password again</label>
             <input id="auth-confirm" type="password" autoComplete="new-password" required minLength={8} value={form.confirm} onChange={set('confirm')} />
@@ -76,9 +101,17 @@ export default function SignIn({ mode }) {
         )}
         {error && <p className="error" role="alert">{error}</p>}
         <button className="btn btn-coral btn-block" type="submit" disabled={busy}>
-          {busy ? 'Please wait…' : isSetup ? 'Create admin account' : 'Sign in'}
+          {busy ? 'Please wait…' : isSetup ? 'Create admin account' : register ? 'Send request' : 'Sign in'}
         </button>
-        {!isSetup && <p className="muted small center">Forgot your password? Ask your admin to set a new one.</p>}
+        {!isSetup && !register && (
+          <>
+            <p className="muted small center">Forgot your password? Ask your admin to set a new one.</p>
+            <p className="small center">New here? <button type="button" className="link-btn strong" onClick={() => switchTo(true)}>Ask for an account</button></p>
+          </>
+        )}
+        {register && (
+          <p className="small center">Already have an account? <button type="button" className="link-btn strong" onClick={() => switchTo(false)}>Sign in</button></p>
+        )}
       </form>
     </div>
   );
