@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from './store.jsx';
 import Overview from './pages/Overview.jsx';
 import Pipeline from './pages/Pipeline.jsx';
@@ -11,6 +11,7 @@ import Connect from './pages/Connect.jsx';
 import Activity from './pages/Activity.jsx';
 import RedFlags from './pages/RedFlags.jsx';
 import Calls from './pages/Calls.jsx';
+import BottomScroller from './components/BottomScroller.jsx';
 import { callsDue, dueReminders } from './reminders.js';
 import { localDate } from './utils.js';
 
@@ -101,6 +102,7 @@ function Shell() {
   const { brand } = data.settings;
   const themeVars = { '--navy': brand.navy, '--coral': brand.coral, '--peach': brand.peach, '--charcoal': brand.charcoal };
   const { Component } = page;
+  const mainRef = useRef(null);
 
   return (
     <div className="app" style={themeVars}>
@@ -134,9 +136,10 @@ function Shell() {
           </div>
         </nav>
       </aside>
-      <main className="main">
+      <main className="main" ref={mainRef}>
         <Component />
       </main>
+      <BottomScroller rootRef={mainRef} watch={page.id} />
     </div>
   );
 }

@@ -398,8 +398,38 @@ a.btn { display: inline-block; text-decoration: none; }
 .reminder-box.warn { background: color-mix(in srgb, var(--coral) 15%, white); color: #a3401f; }
 .reminder-box.bad { background: #fbe3e1; color: #a1291f; }
 .due-card { border-left: 5px solid var(--coral); }
+.due-card .rf-list li > .grow { min-width: 170px; }
+.due-card .reminder-tag { max-width: 100%; }
 .nav-badge { margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 9999px; background: var(--coral); color: var(--white); font-size: 12px; font-weight: 800; display: inline-grid; place-items: center; }
 .nav-item.active .nav-badge { background: var(--white); color: var(--coral); }
 .schedule-box { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 18px; background: #f7f9fc; border: 1px solid var(--border); }
 .schedule-box input { background: var(--white); }
 .notice { background: #e3f4ea; color: #1d6b3f; border-radius: 14px; padding: 12px 14px; font-weight: 600; margin: 0; }
+
+/* ---------- Bottom scroll bar for wide boards and tables ---------- */
+.bottom-scroller {
+  position: fixed; bottom: 12px; z-index: 30;
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; border-radius: 9999px;
+  background: color-mix(in srgb, var(--white, #fff) 92%, transparent);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 8px 24px rgba(35, 31, 32, 0.18);
+  border: 1px solid color-mix(in srgb, var(--navy) 15%, transparent);
+  box-sizing: border-box;
+}
+.bs-btn {
+  flex: none; width: 34px; height: 34px; border-radius: 50%; border: none; cursor: pointer;
+  background: var(--navy); color: #fff; font-size: 22px; line-height: 1; display: grid; place-items: center;
+  padding: 0 0 3px;
+}
+.bs-btn:hover:not(:disabled) { background: var(--coral); }
+.bs-btn:disabled { opacity: 0.35; cursor: default; }
+.bs-track {
+  position: relative; flex: 1; height: 14px; border-radius: 9999px; cursor: pointer; touch-action: none;
+  background: color-mix(in srgb, var(--navy) 12%, transparent);
+}
+.bs-thumb {
+  position: absolute; top: 0; bottom: 0; border-radius: 9999px;
+  background: linear-gradient(90deg, var(--navy), var(--coral));
+}
+body.has-bottom-scroller .main { padding-bottom: 90px; }
