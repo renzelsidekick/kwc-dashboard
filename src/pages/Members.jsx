@@ -3,6 +3,7 @@ import { useStore, nameOf } from '../store.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import RecordEditor from '../components/RecordEditor.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
+import DeleteButton from '../components/DeleteButton.jsx';
 import { blankMember, formatDate, fullName, memberFields } from '../fields.js';
 
 const COLUMNS = [
@@ -76,7 +77,12 @@ export default function Members() {
               <tbody>
                 {rows.map((m) => (
                   <tr key={m.id}>
-                    <td className="strong">{fullName(m)}</td>
+                    <td>
+                      <div className="name-cell">
+                        {canEdit && <DeleteButton name={fullName(m)} onClick={() => setDeleting(m)} />}
+                        <span className="strong grow">{fullName(m)}</span>
+                      </div>
+                    </td>
                     <td>{nameOf(s.membershipTypes, m.membershipTypeId)}</td>
                     <td>
                       <span className={`pill-tag ${statusIsActive(m.statusId) ? 'good' : ''}`}>{nameOf(s.memberStatuses, m.statusId)}</span>
@@ -90,7 +96,6 @@ export default function Members() {
                     )}
                     <td className="row-actions">
                       <button className="btn btn-small btn-outline" onClick={() => setEditing(m)}>{canEdit ? 'Edit' : 'View'}</button>
-                      {canEdit && <button className="btn btn-small btn-danger-ghost" onClick={() => setDeleting(m)}>Delete</button>}
                     </td>
                   </tr>
                 ))}

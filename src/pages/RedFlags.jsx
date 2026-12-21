@@ -4,6 +4,7 @@ import PageHeader from '../components/PageHeader.jsx';
 import Modal, { ConfirmDialog } from '../components/Modal.jsx';
 import ClientDrawer, { ChannelChips, RepeatTag, StatusPill } from '../redflag/ClientDrawer.jsx';
 import HubTransfer from '../redflag/HubTransfer.jsx';
+import DeleteButton from '../components/DeleteButton.jsx';
 import { enrichWeek, useRedFlags, weekCounts } from '../redflag/useRedFlags.js';
 import { downloadSheet, readReport } from '../redflag/excel.js';
 import { copyText } from '../redflag/copy.js';
@@ -73,6 +74,7 @@ export default function RedFlags() {
   const [upload, setUpload] = useState(null); // parsed report waiting for a yes
   const [busy, setBusy] = useState('');
   const [deleting, setDeleting] = useState(null);
+  const [removing, setRemoving] = useState(null);
   const [copyBox, setCopyBox] = useState(null); // { text, client, channel }
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef(null);
@@ -112,6 +114,17 @@ export default function RedFlags() {
       notify(patch.removed ? `${displayName(c)} was taken off this week’s list.` : `${displayName(c)} is back on the list.`);
     }
   };
+  // Bin button before a client's name: takes them off this week's list (after a check),
+  // or puts a removed client back.
+  const binFor = (c) =>
+    canEdit && (
+      <DeleteButton
+        name={displayName(c)}
+        label="Remove"
+        restore={!!c.follow.removed}
+        onClick={() => (c.follow.removed ? save(c, { removed: '' }, true) : setRemoving(c))}
+      />
+    );
   const toggle = (c, ch) => {
     const on = !c.follow[ch];
     save(c, { [ch]: on ? new Date().toISOString() : '' });
@@ -336,6 +349,7 @@ export default function RedFlags() {
               <ul className="rf-list">
                 {priority.map((c) => (
                   <li key={c.key} onClick={() => setOpenKey(c.key)} onKeyDown={(e) => e.key === 'Enter' && setOpenKey(c.key)} tabIndex={0}>
+                    {binFor(c)}
                     <div className="grow"><div className="strong">{displayName(c)}</div><div className="muted small">{c.groups.join(', ') || '—'}{c.auto ? ' · auto-renew' : ''}</div></div>
                     {copySms(c)} <RepeatTag c={c} />
                     <span className="nowrap">{c.days != null ? <><b>{c.days}</b> <span className="muted small">days</span></> : <span className="muted small">none in 12m</span>}</span>
@@ -406,8 +420,13 @@ export default function RedFlags() {
               {sorted.map((c) => (
                 <tr key={c.key} className="clickable" tabIndex={0} onClick={() => setOpenKey(c.key)} onKeyDown={(e) => e.key === 'Enter' && setOpenKey(c.key)}>
                   <td>
-                    <div className="strong">{displayName(c)}</div>
-                    <div className="muted small nowrap">{c.id ? `#${c.id} ` : ''}<RepeatTag c={c} /> {copySms(c)}</div>
+                    <div className="name-cell">
+                      {binFor(c)}
+                      <div className="grow">
+                        <div className="strong">{displayName(c)}</div>
+                        <div className="muted small nowrap">{c.id ? `#${c.id} ` : ''}<RepeatTag c={c} /> {copySms(c)}</div>
+                      </div>
+                    </div>
                   </td>
                   <td><div>{c.groups.join(', ') || '—'}</div><div className="muted small">{c.options.join(', ')}</div></td>
                   <td className="nowrap">{c.lastVisit ? fmtNum(c.lastVisit) : '—'}</td>
@@ -467,6 +486,7 @@ export default function RedFlags() {
             <ul className="rf-list rf-fu">
               {list.map((c) => (
                 <li key={c.key} onClick={() => setOpenKey(c.key)} onKeyDown={(e) => e.key === 'Enter' && setOpenKey(c.key)} tabIndex={0}>
+                  {binFor(c)}
                   <div className="grow"><div className="strong">{displayName(c)}</div><div className="muted small">{c.groups.join(', ') || '—'}{c.options[0] ? ` · ${c.options[0]}` : ''}</div></div>
                   <div><StatusPill c={c} /> <RepeatTag c={c} /></div>
                   {!hideContacts && <div className="small rf-contact">{c.phone || <span className="muted">No phone</span>}<br /><span className="muted">{c.email || 'No email'}</span></div>}
@@ -589,6 +609,16 @@ export default function RedFlags() {
           message={`The report for ${weekLabel(deleting)} and its follow-ups will be removed for everyone. This can't be undone.`}
           onConfirm={() => { rf.deleteWeek(deleting.start); setDeleting(null); notify('Week deleted.'); }}
           onCancel={() => setDeleting(null)}
+        />
+      )}
+
+      {removing && (
+        <ConfirmDialog
+          title={`Remove ${displayName(removing)}?`}
+          message="They come off this week’s red flag list for everyone. You can put them back any time: in Clients, choose “Removed from list” in the follow-up filter."
+          confirmLabel="Remove"
+          onConfirm={() => { save(removing, { removed: new Date().toISOString() }, true); setRemoving(null); }}
+          onCancel={() => setRemoving(null)}
         />
       )}
 

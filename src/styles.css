@@ -433,3 +433,17 @@ a.btn { display: inline-block; text-decoration: none; }
   background: linear-gradient(90deg, var(--navy), var(--coral));
 }
 body.has-bottom-scroller .main { padding-bottom: 90px; }
+
+/* ---------- Delete button before names ---------- */
+.name-cell { display: flex; align-items: flex-start; gap: 10px; }
+.name-cell > .grow { min-width: 0; }
+.del-btn {
+  flex: none; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; padding: 0;
+  display: inline-grid; place-items: center;
+  background: transparent; color: #c4352b; border: 1px solid rgba(196, 53, 43, 0.35);
+  transition: background 0.15s, color 0.15s;
+}
+.del-btn:hover { background: #c4352b; color: #fff; }
+.del-btn.restore { color: var(--navy); border-color: color-mix(in srgb, var(--navy) 35%, transparent); }
+.del-btn.restore:hover { background: var(--navy); color: #fff; }
+body.has-bottom-scroller .toast { bottom: 84px; }
