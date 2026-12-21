@@ -37,7 +37,10 @@ export default function SignIn({ mode }) {
       if (isSetup) await setup({ name: form.name, username: form.username, password: form.password });
       else await login({ username: form.username, password: form.password });
     } catch (err) {
-      setError(err.message);
+      // An older Google script doesn't know about sign-up requests yet.
+      setError(register && /unknown action/i.test(err.message)
+        ? 'Sign-up isn’t switched on yet. Ask your admin to update the dashboard’s Google script, then try again.'
+        : err.message);
       setBusy(false);
     }
   };
