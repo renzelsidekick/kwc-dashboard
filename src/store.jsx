@@ -56,6 +56,10 @@ export async function call(action, payload = {}) {
   } catch {
     throw new ApiError(res.status || 0, 'The Google Sheet sent back something unexpected. Check the Apps Script deployment.');
   }
+  // KWC Hub's script answers "Wrong PIN." and never sends a status. If that
+  // happens, the dashboard's link is running KWC Hub's code instead of its own.
+  if (!body.ok && !body.status && body.error === 'Wrong PIN.')
+    throw new ApiError(500, 'The dashboard’s Google script is running KWC Hub’s code. Paste the dashboard’s Code.gs into it and deploy a new version.');
   if (!body.ok) throw new ApiError(body.status || 500, body.error || 'Something went wrong.');
   return body.data;
 }
