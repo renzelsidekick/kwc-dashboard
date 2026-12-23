@@ -321,6 +321,12 @@ export function templatesFor(templates, c, channel) {
   return templates.filter((t) => t.channel === channel).sort((a, b) => rank(a) - rank(b));
 }
 
+// Is this template written for this client's situation?
+export function templateFits(t, c) {
+  const sit = situation(c);
+  return t.for === 'any' || t.for === sit || (['away', 'repeat'].includes(t.for) && ['away', 'repeat'].includes(sit));
+}
+
 export function timeAway(c) {
   if (!c.lastVisit) return 'a while';
   const d = diffDays(c.lastVisit, today());

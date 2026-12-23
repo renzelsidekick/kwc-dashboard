@@ -15,7 +15,7 @@ import { REFERENCES, SETTINGS_LISTS, cleanRecord, cleanSettings, emptyData, newI
 import { sampleData } from '../src/sampleData.js';
 import { MAX_WEEKS, addDays, cleanClients, cleanFollow, displayName, isDay, weekLabel } from '../src/redflag/logic.js';
 
-/* global SpreadsheetApp, PropertiesService, LockService, Utilities, ContentService */
+/* global SpreadsheetApp, MailApp, Session, PropertiesService, LockService, Utilities, ContentService */
 
 // ---------- Settings ----------
 const HASH_ROUNDS = 1000;
@@ -345,6 +345,7 @@ function rfData(p, wanted) {
     })),
     clients,
     follow,
+    canEmail: true, // tells the website this script can send emails
   };
 }
 
@@ -448,6 +449,88 @@ function saveOneFollow(user, start, key, patch, clientRows, followRows) {
   if (follow.cameBackNote !== before.cameBackNote) changes.push('Came back note');
   if (follow.staff !== before.staff && follow.staff) changes.push(follow.staff === 'yes' ? 'Moved to staff' : 'Not staff, back on the list');
   return { follow, name: displayName(client), changes };
+}
+
+// ---------- Red flag emails ----------
+// Google sends these from the account that deployed this script, whatever the website says.
+// So nothing goes out unless that account is the address chosen in Settings.
+const EMAIL_RE = /^[^\s@,;:<>()"]+@[^\s@,;:<>()"]+\.[^\s@,;:<>()"]+$/;
+const oneLine = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const escapeHtml = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+function sendMail(to, subject, body, chosenFrom) {
+  const settings = getSettings() || emptyData().settings;
+  const from = String(chosenFrom ?? settings.rfFrom).trim().toLowerCase();
+  if (!from) fail(400, 'Nothing was sent: an admin needs to fill in “Send red flag emails from” in Settings first.');
+  const message = {
+    to,
+    subject,
+    body,
+    htmlBody: `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5">${escapeHtml(body).replace(/\r?\n/g, '<br>')}</div>`,
+    name: oneLine(settings.studioName, 100) || 'KWC',
+  };
+  let left;
+  let account;
+  try {
+    left = MailApp.getRemainingDailyQuota();
+    account = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
+  } catch (err) {
+    console.error(err);
+    fail(503, 'Nothing was sent: the Google script isn’t allowed to send emails yet. In Apps Script, choose “authoriseEmail”, click Run and allow it.');
+  }
+  if (account !== from) fail(409, `Nothing was sent: the Google script runs as ${account || 'an unknown account'}, so emails can’t come from ${from}.`);
+  if (left < 1) fail(429, 'Nothing was sent: Google’s daily email limit is used up. Try again tomorrow.');
+  try {
+    MailApp.sendEmail(message);
+  } catch (err) {
+    console.error(err);
+    fail(502, 'Google couldn’t send that email. Check the address, and the Sent folder, before trying again.');
+  }
+  return left - 1;
+}
+
+function rfSendEmail(user, p, req) {
+  if (!p.contactDetails) fail(403, 'You need access to contact details to email clients.');
+  const start = String(req.week || '');
+  const key = String(req.key || '');
+  const subject = oneLine(req.subject, 250);
+  const body = String(req.body || '').trim();
+  if (!subject) fail(400, 'Add a subject first.');
+  if (!body) fail(400, 'Write a message first.');
+  if (body.length > 20000) fail(400, 'That message is too long to email.');
+  return withLock(() => {
+    const clientRows = rfClientRows();
+    const followRows = rfFollowRows();
+    const id = `${wk(start)}|${key}`;
+    const clientRow = clientRows.find((r) => r.id === id);
+    if (!clientRow) fail(404, 'That client is no longer on this week’s list. Refresh the page.');
+    // the address comes from the report, never from the request
+    const to = String(parseJson(clientRow.data, {}).email || '').trim();
+    if (!EMAIL_RE.test(to)) fail(400, 'Nothing was sent: this client has no valid email address in the report.');
+    // stops a second email when someone else just sent one, or an earlier answer got lost
+    const followRow = followRows.find((r) => r.id === id);
+    const last = cleanFollow(followRow ? parseJson(followRow.data, {}) : {}).email;
+    if (last && last !== String(req.seen || '')) fail(409, 'Nothing was sent: this client has already been marked as emailed. Check before sending another.');
+    sendMail(to, subject, body);
+    // From here on the email has gone, so a problem saving must not look like a failed send.
+    try {
+      const r = saveOneFollow(user, start, key, { email: new Date().toISOString() }, clientRows, followRows);
+      log(user.username, 'Red flag email', `${r.name} (week of ${start}): ${subject}`);
+      SpreadsheetApp.flush(); // saved before the lock is let go
+      return { follow: r.follow };
+    } catch (err) {
+      console.error(err);
+      return { follow: null };
+    }
+  });
+}
+
+function sendTestEmail(user, req) {
+  const to = String(req.to || '').trim();
+  if (!EMAIL_RE.test(to)) fail(400, 'Enter one email address for the test.');
+  const left = sendMail(to, 'Test email from the KWC dashboard', 'Hi,\n\nThis is a test from the KWC dashboard. Red flag emails will come from this same address.\n\nNo client was emailed.', req.from);
+  log(user.username, 'Sent a test email', to);
+  return { left };
 }
 
 function checkFollowPatch(p, req) {
@@ -678,6 +761,9 @@ function handle(req) {
     case 'rfSaveFollowMany':
       requireRf(p, 'followup', 'You can view the red flag report, but not record follow-ups.');
       return rfSaveFollowMany(user, p, req);
+    case 'rfSendEmail':
+      requireRf(p, 'followup', 'You can view the red flag report, but not email clients.');
+      return rfSendEmail(user, p, req);
   }
 
   // --- Admin only ---
@@ -708,6 +794,9 @@ function handle(req) {
         log(user.username, 'Deleted a settings item', req.listKey);
         return { ok: true };
       });
+
+    case 'testEmail':
+      return sendTestEmail(user, req);
 
     case 'export':
       return { settings: getSettings(), members: listRecords('members'), leads: listRecords('leads') };
@@ -818,6 +907,11 @@ const output = (body) => ContentService.createTextOutput(JSON.stringify(body)).s
 
 export function doGet() {
   return output({ ok: true, app: 'KWC Dashboard API', message: 'This is the KWC Dashboard data service. Open the dashboard on GitHub Pages.' });
+}
+
+// Run once from the Apps Script editor so Google asks for permission to send emails. Sends nothing.
+export function authoriseEmail() {
+  console.log(`Emails will come from ${Session.getEffectiveUser().getEmail()}. ${MailApp.getRemainingDailyQuota()} left to send today.`);
 }
 
 export function doPost(e) {

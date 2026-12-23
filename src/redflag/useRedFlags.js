@@ -16,7 +16,7 @@ export function useRedFlags() {
     const d = await call('rfData', { week });
     // ignore an answer for a week that is no longer picked
     if (week !== wantedWeek.current) return;
-    setState({ status: 'ready', week: d.week, weeks: d.weeks || [], clients: d.clients || [], follow: d.follow || {} });
+    setState({ status: 'ready', week: d.week, weeks: d.weeks || [], clients: d.clients || [], follow: d.follow || {}, canEmail: !!d.canEmail });
   }, []);
 
   // An older Google script quietly drops fields it doesn't know (like "staff"),
@@ -115,6 +115,25 @@ export function useRedFlags() {
           return r.follow;
         });
       },
+      // Sends one email through the Google script, which also marks it as sent.
+      // Resolves to { ok, message }.
+      async sendEmail(week, key, { subject, body, seen }) {
+        pending.current += 1;
+        try {
+          const r = await call('rfSendEmail', { week, key, subject, body, seen });
+          if (!r.follow) return { ok: false, message: 'The email was sent, but marking it didn’t save. Tick Email yourself, and don’t send it again.' };
+          setState((s) => ({ ...s, follow: { ...s.follow, [week]: { ...(s.follow[week] || {}), [key]: r.follow } } }));
+          return { ok: true };
+        } catch (err) {
+          if (err.status === 401) await handleError(err);
+          else await load().catch(() => {});
+          // no clear answer from Google: the email may or may not have gone
+          const unsure = !err.status || err.status === 500;
+          return { ok: false, message: unsure ? 'No clear answer from Google, so the email may have been sent. Check the Sent folder before trying again.' : err.message };
+        } finally {
+          pending.current -= 1;
+        }
+      },
       async importWeek(payload) {
         pending.current += 1;
         try {
@@ -135,7 +154,7 @@ export function useRedFlags() {
       importQuietly: (payload) => call('rfImportWeek', payload),
       loadWeek: (week) => load(week),
     }),
-    [fail, load, track]
+    [fail, handleError, load, track]
   );
 
   return { ...state, ...actions };

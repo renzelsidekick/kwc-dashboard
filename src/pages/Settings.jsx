@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { useStore } from '../store.jsx';
+import { call, useStore } from '../store.jsx';
 import { defaultSettings } from '../sampleData.js';
 import PageHeader from '../components/PageHeader.jsx';
 import SettingsList from '../components/SettingsList.jsx';
@@ -34,6 +34,21 @@ export default function Settings() {
   const [confirm, setConfirm] = useState(null); // 'sample' | 'clear' | { import: data }
   const [busy, setBusy] = useState(false);
   const flash = notify;
+  const [testTo, setTestTo] = useState('');
+  const [testing, setTesting] = useState(false);
+
+  const sendTest = async () => {
+    setTesting(true);
+    try {
+      const r = await call('testEmail', { to: testTo.trim(), from: s.rfFrom.trim() });
+      flash(`Test email sent. ${r.left} left to send today.`);
+    } catch (err) {
+      const old = err.status === 404 && /unknown action/i.test(err.message);
+      notify(old ? 'The dashboard’s Google script is an older version. Paste the newest Code.gs and deploy a New version first.' : err.message, 'error');
+    } finally {
+      setTesting(false);
+    }
+  };
 
   const download = async () => {
     setBusy(true);
@@ -107,6 +122,18 @@ export default function Settings() {
             <div className="field">
               <label className="label" htmlFor="rfSender">Name used in red flag messages</label>
               <input id="rfSender" value={s.rfSender || ''} placeholder="Leave blank to use each person's own name" onChange={(e) => updateSettings({ rfSender: e.target.value })} />
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="rfFrom">Send red flag emails from</label>
+              <input id="rfFrom" type="email" value={s.rfFrom || ''} placeholder="The studio's email address" onChange={(e) => updateSettings({ rfFrom: e.target.value })} />
+              <span className="muted small">Must be the Google account that deployed the dashboard’s script. Leave blank to turn off sending emails.</span>
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="testTo">Send a test email to</label>
+              <div className="rf-row">
+                <input id="testTo" type="email" className="grow" value={testTo} placeholder="Your own email" onChange={(e) => setTestTo(e.target.value)} />
+                <button type="button" className="btn btn-small btn-navy" disabled={testing || !testTo.trim() || !s.rfFrom} onClick={sendTest}>{testing ? 'Sending…' : 'Send test'}</button>
+              </div>
             </div>
           </div>
         </div>

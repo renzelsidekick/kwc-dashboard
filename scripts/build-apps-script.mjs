@@ -30,6 +30,8 @@ const header = `/**
 const footer = `
 function doGet(e) { return KWC.doGet(e); }
 function doPost(e) { return KWC.doPost(e); }
+// Run this once so Google asks for permission to send red flag emails. It sends nothing.
+function authoriseEmail() { return KWC.authoriseEmail(); }
 `;
 
 writeFileSync('apps-script/Code.gs', header + result.outputFiles[0].text + footer);
