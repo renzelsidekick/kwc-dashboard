@@ -19,6 +19,17 @@ export function useRedFlags() {
     setState({ status: 'ready', week: d.week, weeks: d.weeks || [], clients: d.clients || [], follow: d.follow || {} });
   }, []);
 
+  // An older Google script quietly drops fields it doesn't know (like "staff"),
+  // so the change would vanish. Say so plainly instead.
+  const checkSaved = (patch, saved) => {
+    const lost = Object.keys(patch).filter((k) => !(k in (saved || {})));
+    if (lost.length) {
+      const err = new Error('That didn’t save: the dashboard’s Google script is an older version. Paste the newest Code.gs into “KWC Dashboard Data” and deploy a New version.');
+      err.status = 409;
+      throw err;
+    }
+  };
+
   const fail = useCallback(
     async (err) => {
       if (err.status === 401) return handleError(err);
@@ -83,6 +94,7 @@ export function useRedFlags() {
         });
         return track(async () => {
           const r = await call('rfSaveFollow', { week, key, patch });
+          checkSaved(patch, r.follow);
           setState((s) => (s.week === week ? { ...s, follow: { ...s.follow, [week]: { ...(s.follow[week] || {}), [key]: r.follow } } } : s));
           return r.follow;
         });
@@ -94,7 +106,11 @@ export function useRedFlags() {
           return { ...s, follow: { ...s.follow, [week]: wk } };
         });
         return track(async () => {
-          const r = await call('rfSaveFollowMany', { week, keys, patch });
+          const r = await call('rfSaveFollowMany', { week, keys, patch }).catch((err) => {
+            if (err.status === 404 && /unknown action/i.test(err.message)) checkSaved(patch, {});
+            throw err;
+          });
+          checkSaved(patch, Object.values(r.follow || {})[0]);
           setState((s) => (s.week === week ? { ...s, follow: { ...s.follow, [week]: { ...(s.follow[week] || {}), ...r.follow } } } : s));
           return r.follow;
         });
