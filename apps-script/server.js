@@ -430,7 +430,7 @@ function saveOneFollow(user, start, key, patch, clientRows, followRows) {
   const row = followRows.find((r) => r.id === `${wk(start)}|${key}`);
   const before = cleanFollow(row ? parseJson(row.data, {}) : {});
   const next = { ...before };
-  [...FOLLOW_FIELDS, 'removed'].forEach((f) => f in patch && (next[f] = patch[f]));
+  [...FOLLOW_FIELDS, 'removed', 'staff'].forEach((f) => f in patch && (next[f] = patch[f]));
   const follow = cleanFollow({ ...next, at: new Date().toISOString(), by: user.username });
   writeRow(RF_FOLLOW, { _row: row?._row, id: `${wk(start)}|${key}`, week: wk(start), data: JSON.stringify(follow), updated_at: Date.now() });
   const changes = [];
@@ -446,12 +446,13 @@ function saveOneFollow(user, start, key, patch, clientRows, followRows) {
   else if (follow.cameBack !== before.cameBack) changes.push(follow.cameBack ? `Came back date ${follow.cameBack}` : 'No longer marked came back');
   if (follow.cameBackRemind !== before.cameBackRemind && follow.cameBack) changes.push(follow.cameBackRemind ? `Reminder ${follow.cameBackRemind}` : 'Reminder cleared');
   if (follow.cameBackNote !== before.cameBackNote) changes.push('Came back note');
+  if (follow.staff !== before.staff && follow.staff) changes.push(follow.staff === 'yes' ? 'Moved to staff' : 'Not staff, back on the list');
   return { follow, name: displayName(client), changes };
 }
 
 function checkFollowPatch(p, req) {
   const patch = req.patch && typeof req.patch === 'object' ? req.patch : {};
-  if ('removed' in patch) requireRf(p, 'edit', 'You can record follow-ups, but not take clients off the list.');
+  if ('removed' in patch || 'staff' in patch) requireRf(p, 'edit', 'You can record follow-ups, but not take clients off the list.');
   return patch;
 }
 

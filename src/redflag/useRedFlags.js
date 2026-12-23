@@ -125,6 +125,18 @@ export function useRedFlags() {
   return { ...state, ...actions };
 }
 
+// Is this client marked as staff? The latest week up to this one that says so decides,
+// so someone moved to staff stays off later weeks' lists too.
+export function isStaff(weeks, follow, week, key) {
+  for (const w of weeks) {
+    if (w.start > week) continue;
+    const v = (follow[w.start] || {})[key]?.staff;
+    if (v === 'yes') return true;
+    if (v === 'no') return false;
+  }
+  return false;
+}
+
 // Adds status, days away, streak and "new to the list" to each client of the chosen week.
 export function enrichWeek({ week, weeks, clients, follow }) {
   const info = weeks.find((w) => w.start === week);
@@ -147,25 +159,27 @@ export function enrichWeek({ week, weeks, clients, follow }) {
       streak,
       isNew: keysOf.has(addDays(week, -7)) && streak === 1,
       follow: fw[c.key] || {},
+      staff: isStaff(weeks, follow, week, c.key),
     };
   });
   return {
     info,
     all,
-    live: all.filter((c) => !c.follow.removed && !c.follow.cameBack),
-    removed: all.filter((c) => c.follow.removed),
-    cameBack: all.filter((c) => c.follow.cameBack && !c.follow.removed),
+    live: all.filter((c) => !c.follow.removed && !c.follow.cameBack && !c.staff),
+    removed: all.filter((c) => c.follow.removed && !c.staff),
+    cameBack: all.filter((c) => c.follow.cameBack && !c.follow.removed && !c.staff),
+    staff: all.filter((c) => c.staff),
     prev: weeks.find((w) => w.start === addDays(week, -7)) || null,
   };
 }
 
 // Counts for one week from the short index (used by History).
-export function weekCounts(w, follow) {
+export function weekCounts(w, follow, weeks = []) {
   const fw = follow[w.start] || {};
   const out = { total: 0, away: 0, back: 0, none: 0, contacted: 0 };
   w.index.forEach(([key, lastVisit]) => {
     const f = fw[key] || {};
-    if (f.removed) return;
+    if (f.removed || isStaff(weeks, follow, w.start, key)) return;
     out.total++;
     out[f.cameBack ? 'back' : statusOf({ lastVisit }, w.end)]++;
     if (contacted(f)) out.contacted++;

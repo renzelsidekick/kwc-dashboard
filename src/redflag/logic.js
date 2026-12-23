@@ -295,6 +295,8 @@ export function cleanFollow(f) {
     cameBack: isDay(src.cameBack) ? src.cameBack : '',
     cameBackRemind: isDay(src.cameBackRemind) ? src.cameBackRemind : '',
     cameBackNote: String(src.cameBackNote ?? '').slice(0, 3000),
+    // "yes" = this person is staff, "no" = not staff after all; carries to later weeks
+    staff: src.staff === 'yes' || src.staff === 'no' ? src.staff : '',
     at: iso(src.at),
     by: str(src.by, 100),
   };

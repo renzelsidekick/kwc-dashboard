@@ -468,3 +468,7 @@ body.has-bottom-scroller .toast { bottom: 84px; }
 .rf-cb-dates .field { display: flex; flex-direction: column; gap: 4px; min-width: 160px; }
 .rf-cb-remind { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 8px; }
 .rf-tabs .nav-badge { margin-left: 6px; }
+.staff-btn { color: var(--navy); border-color: color-mix(in srgb, var(--navy) 35%, transparent); }
+.staff-btn:hover { background: var(--navy); color: #fff; }
+.btn-staff { background: transparent; color: var(--navy); border-color: color-mix(in srgb, var(--navy) 40%, transparent); }
+.btn-staff:hover { background: var(--navy); color: #fff; }

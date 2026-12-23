@@ -141,7 +141,7 @@ function MessagePanel({ c, templates, sender, onCopy, canFollow }) {
   );
 }
 
-export default function ClientDrawer({ c, rf, outcomes, templates, sender, canFollow, canEdit, onToggle, onSave, onCopy, onCameBack, onClose }) {
+export default function ClientDrawer({ c, rf, outcomes, templates, sender, canFollow, canEdit, onToggle, onSave, onCopy, onCameBack, onStaff, onClose }) {
   const tel = (c.phone || '').replace(/[^\d+]/g, '');
   const prev = lastContact(rf.weeks, rf.follow, rf.week, c.key);
   const recent = rf.weeks.slice(0, 8).reverse();
@@ -159,19 +159,25 @@ export default function ClientDrawer({ c, rf, outcomes, templates, sender, canFo
           <StatusPill c={c} /> <RepeatTag c={c} />
           {c.id && <span className="muted small">Member #{c.id}</span>}
           {c.follow.removed && <span className="pill-tag warn">Removed from this week’s list</span>}
-          {c.follow.cameBack && <span className="pill-tag good">In Came back</span>}
+          {c.follow.cameBack && !c.staff && <span className="pill-tag good">In Came back</span>}
+          {c.staff && <span className="pill-tag">Staff</span>}
         </div>
         <div className="rf-row">
           {tel && <a className="btn btn-small btn-outline" href={`tel:${tel}`}>Call</a>}
           {tel && <a className="btn btn-small btn-outline" href={`sms:${tel}`}>Text</a>}
           {c.email && <a className="btn btn-small btn-outline" href={`mailto:${c.email}`}>Email</a>}
           {tel && <button type="button" className="btn btn-small btn-outline" onClick={() => onCopy(c.phone)}>Copy phone</button>}
-          {canFollow && !c.follow.removed && (
+          {canFollow && !c.follow.removed && !c.staff && (
             <button type="button" className={`btn btn-small ${c.follow.cameBack ? 'btn-outline' : 'btn-good'} push-right`} onClick={() => onCameBack(c)}>
               {c.follow.cameBack ? 'Not came back' : '✓ Came back'}
             </button>
           )}
           {canEdit && (
+            <button type="button" className={`btn btn-small ${c.staff ? 'btn-outline push-right' : 'btn-staff'}`} onClick={() => onStaff(c)}>
+              {c.staff ? 'Not staff, move back' : 'Move to staff'}
+            </button>
+          )}
+          {canEdit && !c.staff && (
             <button type="button" className={`btn btn-small btn-danger-ghost ${canFollow && !c.follow.removed ? '' : 'push-right'}`} onClick={() => onSave(c, { removed: c.follow.removed ? '' : new Date().toISOString() }, true)}>
               {c.follow.removed ? 'Put back on the list' : 'Remove from list'}
             </button>

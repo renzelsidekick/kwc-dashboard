@@ -190,6 +190,8 @@ var KWC = (() => {
       cameBack: isDay(src.cameBack) ? src.cameBack : "",
       cameBackRemind: isDay(src.cameBackRemind) ? src.cameBackRemind : "",
       cameBackNote: String((_b = src.cameBackNote) != null ? _b : "").slice(0, 3e3),
+      // "yes" = this person is staff, "no" = not staff after all; carries to later weeks
+      staff: src.staff === "yes" || src.staff === "no" ? src.staff : "",
       at: iso(src.at),
       by: str(src.by, 100)
     };
@@ -871,7 +873,7 @@ var KWC = (() => {
     const row = followRows.find((r) => r.id === `${wk(start)}|${key}`);
     const before = cleanFollow(row ? parseJson(row.data, {}) : {});
     const next = { ...before };
-    [...FOLLOW_FIELDS, "removed"].forEach((f) => f in patch && (next[f] = patch[f]));
+    [...FOLLOW_FIELDS, "removed", "staff"].forEach((f) => f in patch && (next[f] = patch[f]));
     const follow = cleanFollow({ ...next, at: (/* @__PURE__ */ new Date()).toISOString(), by: user.username });
     writeRow(RF_FOLLOW, { _row: row == null ? void 0 : row._row, id: `${wk(start)}|${key}`, week: wk(start), data: JSON.stringify(follow), updated_at: Date.now() });
     const changes = [];
@@ -887,11 +889,12 @@ var KWC = (() => {
     else if (follow.cameBack !== before.cameBack) changes.push(follow.cameBack ? `Came back date ${follow.cameBack}` : "No longer marked came back");
     if (follow.cameBackRemind !== before.cameBackRemind && follow.cameBack) changes.push(follow.cameBackRemind ? `Reminder ${follow.cameBackRemind}` : "Reminder cleared");
     if (follow.cameBackNote !== before.cameBackNote) changes.push("Came back note");
+    if (follow.staff !== before.staff && follow.staff) changes.push(follow.staff === "yes" ? "Moved to staff" : "Not staff, back on the list");
     return { follow, name: displayName(client), changes };
   }
   function checkFollowPatch(p, req) {
     const patch = req.patch && typeof req.patch === "object" ? req.patch : {};
-    if ("removed" in patch) requireRf(p, "edit", "You can record follow-ups, but not take clients off the list.");
+    if ("removed" in patch || "staff" in patch) requireRf(p, "edit", "You can record follow-ups, but not take clients off the list.");
     return patch;
   }
   function rfSaveFollow(user, p, req) {

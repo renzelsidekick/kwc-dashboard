@@ -17,6 +17,7 @@ const TABS = [
   { id: 'clients', label: 'Clients' },
   { id: 'followups', label: 'Follow-ups' },
   { id: 'cameback', label: 'Came back' },
+  { id: 'staff', label: 'Staff' },
   { id: 'history', label: 'History' },
 ];
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
@@ -171,6 +172,28 @@ export default function RedFlags() {
     clearPicked();
     notify(list.length === 1 ? `${displayName(list[0])} is back on the list.` : `${list.length} clients are back on the list.`);
   };
+  const toStaff = (list, yes = true) => {
+    const todo = list.filter((c) => c.staff !== yes);
+    if (!todo.length) return;
+    saveAll(todo, { staff: yes ? 'yes' : 'no' });
+    setOpenKey(null);
+    clearPicked();
+    const who = todo.length === 1 ? displayName(todo[0]) : `${todo.length} clients`;
+    notify(yes ? `${who} moved to Staff. They’ll stay off the list in later weeks too.` : `${who} back on the red flag list.`);
+  };
+  const staffFor = (c) =>
+    canEdit && !c.staff && (
+      <button
+        type="button"
+        className="del-btn staff-btn"
+        title="Move to staff"
+        aria-label={`Move to staff ${displayName(c)}`}
+        onClick={(e) => { e.stopPropagation(); toStaff([c]); }}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" /></svg>
+      </button>
+    );
   const backFor = (c) =>
     canFollow && !c.follow.removed && !c.follow.cameBack && (
       <button
@@ -212,7 +235,9 @@ export default function RedFlags() {
             {mode === 'live' && <button type="button" className="btn btn-small btn-good" onClick={() => markCameBack(ticked)}>✓ Came back</button>}
             {mode === 'cameback' && <button type="button" className="btn btn-small btn-outline" onClick={() => unCameBack(ticked)}>Move back to the list</button>}
             {mode === 'removed' && canEdit && <button type="button" className="btn btn-small btn-outline" onClick={() => putBack(ticked)}>Put back on the list</button>}
-            {mode !== 'removed' && canEdit && <button type="button" className="btn btn-small btn-danger-ghost" onClick={() => setRemoving(ticked)}>Remove from list</button>}
+            {mode === 'staff' && canEdit && <button type="button" className="btn btn-small btn-outline" onClick={() => toStaff(ticked, false)}>Not staff, move back</button>}
+            {mode !== 'staff' && canEdit && <button type="button" className="btn btn-small btn-staff" onClick={() => toStaff(ticked)}>Move to staff</button>}
+            {mode !== 'removed' && mode !== 'staff' && canEdit && <button type="button" className="btn btn-small btn-danger-ghost" onClick={() => setRemoving(ticked)}>Remove from list</button>}
             <button type="button" className="link-btn small" onClick={clearPicked}>Clear ticks</button>
           </div>
         )}
@@ -366,6 +391,7 @@ export default function RedFlags() {
   else if (tab === 'clients') body = ClientsView();
   else if (tab === 'followups') body = FollowupsView();
   else if (tab === 'cameback') body = CameBackView();
+  else if (tab === 'staff') body = StaffView();
   else if (tab === 'history') body = HistoryView();
   else body = OverviewView();
 
@@ -377,7 +403,7 @@ export default function RedFlags() {
     const repeat = L.filter((c) => c.streak > 1).length;
     const fresh = L.filter((c) => c.isNew).length;
     const done = L.filter((c) => contacted(c.follow)).length;
-    const prevCount = week.prev ? weekCounts(week.prev, rf.follow).total : null;
+    const prevCount = week.prev ? weekCounts(week.prev, rf.follow, rf.weeks).total : null;
     const delta = prevCount == null ? 0 : n - prevCount;
     const priority = L.filter((c) => c.status !== 'back')
       .sort((a, b) => b.auto - a.auto || b.streak - a.streak || (b.days ?? 999) - (a.days ?? 999))
@@ -450,6 +476,7 @@ export default function RedFlags() {
                     {tickFor(c)}
                     {binFor(c)}
                     {backFor(c)}
+                    {staffFor(c)}
                     <div className="grow"><div className="strong">{displayName(c)}</div><div className="muted small">{c.groups.join(', ') || '—'}{c.auto ? ' · auto-renew' : ''}</div></div>
                     {copySms(c)} <RepeatTag c={c} />
                     <span className="nowrap">{c.days != null ? <><b>{c.days}</b> <span className="muted small">days</span></> : <span className="muted small">none in 12m</span>}</span>
@@ -526,6 +553,7 @@ export default function RedFlags() {
                       {tickFor(c)}
                       {binFor(c)}
                       {backFor(c)}
+                    {staffFor(c)}
                       <div className="grow">
                         <div className="strong">{displayName(c)}</div>
                         <div className="muted small nowrap">{c.id ? `#${c.id} ` : ''}<RepeatTag c={c} /> {copySms(c)}</div>
@@ -595,6 +623,7 @@ export default function RedFlags() {
                   {tickFor(c)}
                   {binFor(c)}
                   {backFor(c)}
+                    {staffFor(c)}
                   <div className="grow"><div className="strong">{displayName(c)}</div><div className="muted small">{c.groups.join(', ') || '—'}{c.options[0] ? ` · ${c.options[0]}` : ''}</div></div>
                   <div><StatusPill c={c} /> <RepeatTag c={c} /></div>
                   {!hideContacts && <div className="small rf-contact">{c.phone || <span className="muted">No phone</span>}<br /><span className="muted">{c.email || 'No email'}</span></div>}
@@ -658,6 +687,7 @@ export default function RedFlags() {
                     <div className="name-cell">
                       {tickFor(c)}
                       {binFor(c)}
+                      {staffFor(c)}
                       <div className="grow">
                         <button type="button" className="link-btn strong" onClick={() => setOpenKey(c.key)}>{displayName(c)}</button>
                         <div className="muted small">{c.groups.join(', ') || '—'}{c.lastVisit ? ` · last visit in the Excel ${fmtNum(c.lastVisit)}` : ''}</div>
@@ -675,8 +705,33 @@ export default function RedFlags() {
     );
   }
 
+  function StaffView() {
+    const list = [...week.staff].sort((a, b) => displayName(a).localeCompare(displayName(b)));
+    return (
+      <section className="card flush">
+        <div className="rf-pad muted small">Staff stay off the red flag list, this week and every week after, until you move them back.</div>
+        {list.length === 0 ? (
+          <p className="muted center rf-pad">Nobody here. Use <b>Move to staff</b> on anyone on the list who works here.</p>
+        ) : (
+          <>
+            {bulkBar(list, 'staff')}
+            <ul className="rf-list">
+              {list.map((c) => (
+                <li key={c.key} onClick={() => setOpenKey(c.key)} onKeyDown={(e) => e.key === 'Enter' && setOpenKey(c.key)} tabIndex={0}>
+                  {tickFor(c)}
+                  <div className="grow"><div className="strong">{displayName(c)}</div><div className="muted small">{c.groups.join(', ') || '—'}{c.id ? ` · #${c.id}` : ''}</div></div>
+                  {canEdit && <button type="button" className="btn btn-small btn-outline" onClick={(e) => { e.stopPropagation(); toStaff([c], false); }}>Not staff, move back</button>}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+    );
+  }
+
   function HistoryView() {
-    const rows = rf.weeks.map((w) => ({ w, ct: weekCounts(w, rf.follow) }));
+    const rows = rf.weeks.map((w) => ({ w, ct: weekCounts(w, rf.follow, rf.weeks) }));
     const chart = rows.slice(0, 12).reverse();
     const max = Math.max(1, ...chart.map((r) => r.ct.total));
     return (
@@ -753,6 +808,7 @@ export default function RedFlags() {
           onSave={save}
           onCopy={doCopy}
           onCameBack={(c) => (c.follow.cameBack ? unCameBack([c]) : markCameBack([c]))}
+          onStaff={(c) => toStaff([c], !c.staff)}
           onClose={() => setOpenKey(null)}
         />
       )}
