@@ -899,6 +899,7 @@ var KWC = (() => {
   var EMAIL_RE = /^[^\s@,;:<>()"]+@[^\s@,;:<>()"]+\.[^\s@,;:<>()"]+$/;
   var oneLine = (v, max) => String(v != null ? v : "").replace(/\s+/g, " ").trim().slice(0, max);
   var escapeHtml = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  var UNSURE = "No clear answer from the mail script, so the email may have been sent. Check the Sent folder before trying again.";
   function sendMail(to, subject, body, chosenFrom) {
     const settings = getSettings() || emptyData().settings;
     const from = String(chosenFrom != null ? chosenFrom : settings.rfFrom).trim().toLowerCase();
@@ -910,24 +911,21 @@ var KWC = (() => {
       htmlBody: `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5">${escapeHtml(body).replace(/\r?\n/g, "<br>")}</div>`,
       name: oneLine(settings.studioName, 100) || "KWC"
     };
-    let left;
-    let account;
+    const props = PropertiesService.getScriptProperties();
+    const url = String(props.getProperty("MAILER_URL") || "").trim();
+    const key = String(props.getProperty("MAIL_KEY") || "").trim();
+    if (!url || !key) fail(503, "Nothing was sent: the mail script isn\u2019t connected yet. Add MAILER_URL and MAIL_KEY to the dashboard\u2019s script properties.");
+    let answer;
     try {
-      left = MailApp.getRemainingDailyQuota();
-      account = String(Session.getEffectiveUser().getEmail() || "").toLowerCase();
+      const res = UrlFetchApp.fetch(url, { method: "post", contentType: "application/json", payload: JSON.stringify({ ...message, from, key }), muteHttpExceptions: true });
+      answer = JSON.parse(res.getContentText());
     } catch (err) {
       console.error(err);
-      fail(503, "Nothing was sent: the Google script isn\u2019t allowed to send emails yet. In Apps Script, choose \u201CauthoriseEmail\u201D, click Run and allow it.");
+      if (/permission|authoriz/i.test(String(err))) fail(503, "Nothing was sent: the dashboard\u2019s script isn\u2019t allowed to reach the mail script yet. In Apps Script, choose \u201CauthoriseEmail\u201D, click Run and allow it.");
+      fail(500, UNSURE);
     }
-    if (account !== from) fail(409, `Nothing was sent: the Google script runs as ${account || "an unknown account"}, so emails can\u2019t come from ${from}.`);
-    if (left < 1) fail(429, "Nothing was sent: Google\u2019s daily email limit is used up. Try again tomorrow.");
-    try {
-      MailApp.sendEmail(message);
-    } catch (err) {
-      console.error(err);
-      fail(502, "Google couldn\u2019t send that email. Check the address, and the Sent folder, before trying again.");
-    }
-    return left - 1;
+    if (!answer.ok) fail(answer.status || 500, answer.error || UNSURE);
+    return answer.left;
   }
   function rfSendEmail(user, p, req) {
     if (!p.contactDetails) fail(403, "You need access to contact details to email clients.");
@@ -1304,7 +1302,10 @@ var KWC = (() => {
     return output({ ok: true, app: "KWC Dashboard API", message: "This is the KWC Dashboard data service. Open the dashboard on GitHub Pages." });
   }
   function authoriseEmail() {
-    console.log(`Emails will come from ${Session.getEffectiveUser().getEmail()}. ${MailApp.getRemainingDailyQuota()} left to send today.`);
+    UrlFetchApp.getRequest("https://script.google.com/");
+    const props = PropertiesService.getScriptProperties();
+    const missing = ["MAILER_URL", "MAIL_KEY"].filter((k) => !props.getProperty(k));
+    console.log(missing.length ? `Allowed. Still missing from Script properties: ${missing.join(", ")}` : "Allowed, and the mail script is connected.");
   }
   function doPost(e) {
     let req;
@@ -1326,5 +1327,5 @@ var KWC = (() => {
 
 function doGet(e) { return KWC.doGet(e); }
 function doPost(e) { return KWC.doPost(e); }
-// Run this once so Google asks for permission to send red flag emails. It sends nothing.
+// Run this once so Google asks for permission to reach the mail script (Mailer.gs). It sends nothing.
 function authoriseEmail() { return KWC.authoriseEmail(); }

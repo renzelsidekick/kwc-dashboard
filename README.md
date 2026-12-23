@@ -19,7 +19,7 @@ It works like KWC Hub: the website runs free on **GitHub Pages**, and all data i
   Overview by membership, class type and time away; a searchable client list with Excel download; SMS / email / call ticks,
   outcomes and notes per client; copy-ready messages from templates; History of the newest 26 weeks.
   **Send SMS** sends through Mindbody Messenger once the Chrome extension in [`extension/`](extension/README.md) is added.
-  **Send email** sends from the Google account that runs the dashboard's script (see [Sending emails](#sending-emails)).
+  **Send email** sends from the studio's own Google account (see [Sending emails](#sending-emails)).
   Admins can bring the weeks over from KWC Hub once (History → Move the report over from KWC Hub).
 - **Team** (admin): add people with a username and temporary password, and choose for each person:
   Overview shown or hidden; Pipeline and Members as view and edit, view only, or hidden;
@@ -56,17 +56,23 @@ Users and Sessions are hidden. Don't edit those two by hand.
 
 ## Sending emails
 
-Red flag emails are sent by Google, from the account that deployed `Code.gs`.
-Google allows about 1,500 a day on Google Workspace, or 100 on a free Gmail account.
+Google always sends as the account that owns a script. So a small separate script,
+[`Mailer.gs`](apps-script/Mailer.gs), lives in the account emails should come from, and the dashboard's script asks it to send.
+Google allows about 1,500 emails a day on Google Workspace, or 100 on a free Gmail account.
 
-1. Paste the newest [`Code.gs`](apps-script/Code.gs) and click **Save**.
-2. Next to **Run**, choose **authoriseEmail**, click **Run** and allow the permissions. It sends nothing.
-   The log at the bottom shows which address emails will come from.
-   Do this before step 3, or the dashboard may stop loading until it's allowed.
-3. Deploy → Manage deployments → ✏️ Edit → Version: **New version** → Deploy.
-4. In the dashboard's **Settings**, fill in **Send red flag emails from** with that address, then send yourself a test.
+**In the sending account:**
 
-If the account and the address in Settings don't match, nothing is sent and the dashboard says so.
+1. Go to script.google.com → **New project**, name it **KWC Mailer**, paste [`Mailer.gs`](apps-script/Mailer.gs) and Save.
+2. Choose **setUp**, click **Run** and allow the permissions. The log shows the sending address and the **MAIL_KEY**. Keep the key private.
+3. Deploy → New deployment → **Web app**, Execute as **Me**, access **Anyone** → Deploy. Copy the URL ending in `/exec`.
+
+**In the account that owns KWC Dashboard Data:**
+
+4. Paste the newest [`Code.gs`](apps-script/Code.gs) and Save.
+5. Project Settings → Script properties: add `MAILER_URL` (the URL from step 3) and `MAIL_KEY` (from step 2).
+6. Choose **authoriseEmail**, click **Run** and allow it. Do this before step 7, or the dashboard may stop loading.
+7. Deploy → Manage deployments → ✏️ Edit → Version: **New version** → Deploy.
+8. In the dashboard's **Settings**, fill in **Send red flag emails from**, then send yourself a test.
 
 ## The website (GitHub Pages)
 

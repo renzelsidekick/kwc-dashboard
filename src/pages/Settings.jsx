@@ -126,7 +126,7 @@ export default function Settings() {
             <div className="field">
               <label className="label" htmlFor="rfFrom">Send red flag emails from</label>
               <input id="rfFrom" type="email" value={s.rfFrom || ''} placeholder="The studio's email address" onChange={(e) => updateSettings({ rfFrom: e.target.value })} />
-              <span className="muted small">Must be the Google account that deployed the dashboard’s script. Leave blank to turn off sending emails.</span>
+              <span className="muted small">Must be the Google account that owns the mail script. Leave blank to turn off sending emails.</span>
             </div>
             <div className="field">
               <label className="label" htmlFor="testTo">Send a test email to</label>

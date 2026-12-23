@@ -15,7 +15,7 @@ import { REFERENCES, SETTINGS_LISTS, cleanRecord, cleanSettings, emptyData, newI
 import { sampleData } from '../src/sampleData.js';
 import { MAX_WEEKS, addDays, cleanClients, cleanFollow, displayName, isDay, weekLabel } from '../src/redflag/logic.js';
 
-/* global SpreadsheetApp, MailApp, Session, PropertiesService, LockService, Utilities, ContentService */
+/* global SpreadsheetApp, UrlFetchApp, PropertiesService, LockService, Utilities, ContentService */
 
 // ---------- Settings ----------
 const HASH_ROUNDS = 1000;
@@ -452,12 +452,13 @@ function saveOneFollow(user, start, key, patch, clientRows, followRows) {
 }
 
 // ---------- Red flag emails ----------
-// Google sends these from the account that deployed this script, whatever the website says.
-// So nothing goes out unless that account is the address chosen in Settings.
+// Google always sends as the account that owns a script, so a small separate script (Mailer.gs)
+// in the sending account does it. It refuses unless it runs as the address chosen in Settings.
 const EMAIL_RE = /^[^\s@,;:<>()"]+@[^\s@,;:<>()"]+\.[^\s@,;:<>()"]+$/;
 const oneLine = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const escapeHtml = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+const UNSURE = 'No clear answer from the mail script, so the email may have been sent. Check the Sent folder before trying again.';
 function sendMail(to, subject, body, chosenFrom) {
   const settings = getSettings() || emptyData().settings;
   const from = String(chosenFrom ?? settings.rfFrom).trim().toLowerCase();
@@ -469,24 +470,21 @@ function sendMail(to, subject, body, chosenFrom) {
     htmlBody: `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5">${escapeHtml(body).replace(/\r?\n/g, '<br>')}</div>`,
     name: oneLine(settings.studioName, 100) || 'KWC',
   };
-  let left;
-  let account;
+  const props = PropertiesService.getScriptProperties();
+  const url = String(props.getProperty('MAILER_URL') || '').trim();
+  const key = String(props.getProperty('MAIL_KEY') || '').trim();
+  if (!url || !key) fail(503, 'Nothing was sent: the mail script isn’t connected yet. Add MAILER_URL and MAIL_KEY to the dashboard’s script properties.');
+  let answer;
   try {
-    left = MailApp.getRemainingDailyQuota();
-    account = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
+    const res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', payload: JSON.stringify({ ...message, from, key }), muteHttpExceptions: true });
+    answer = JSON.parse(res.getContentText());
   } catch (err) {
     console.error(err);
-    fail(503, 'Nothing was sent: the Google script isn’t allowed to send emails yet. In Apps Script, choose “authoriseEmail”, click Run and allow it.');
+    if (/permission|authoriz/i.test(String(err))) fail(503, 'Nothing was sent: the dashboard’s script isn’t allowed to reach the mail script yet. In Apps Script, choose “authoriseEmail”, click Run and allow it.');
+    fail(500, UNSURE);
   }
-  if (account !== from) fail(409, `Nothing was sent: the Google script runs as ${account || 'an unknown account'}, so emails can’t come from ${from}.`);
-  if (left < 1) fail(429, 'Nothing was sent: Google’s daily email limit is used up. Try again tomorrow.');
-  try {
-    MailApp.sendEmail(message);
-  } catch (err) {
-    console.error(err);
-    fail(502, 'Google couldn’t send that email. Check the address, and the Sent folder, before trying again.');
-  }
-  return left - 1;
+  if (!answer.ok) fail(answer.status || 500, answer.error || UNSURE);
+  return answer.left;
 }
 
 function rfSendEmail(user, p, req) {
@@ -909,9 +907,12 @@ export function doGet() {
   return output({ ok: true, app: 'KWC Dashboard API', message: 'This is the KWC Dashboard data service. Open the dashboard on GitHub Pages.' });
 }
 
-// Run once from the Apps Script editor so Google asks for permission to send emails. Sends nothing.
+// Run once from the Apps Script editor so Google asks for permission to reach the mail script. Sends nothing.
 export function authoriseEmail() {
-  console.log(`Emails will come from ${Session.getEffectiveUser().getEmail()}. ${MailApp.getRemainingDailyQuota()} left to send today.`);
+  UrlFetchApp.getRequest('https://script.google.com/');
+  const props = PropertiesService.getScriptProperties();
+  const missing = ['MAILER_URL', 'MAIL_KEY'].filter((k) => !props.getProperty(k));
+  console.log(missing.length ? `Allowed. Still missing from Script properties: ${missing.join(', ')}` : 'Allowed, and the mail script is connected.');
 }
 
 export function doPost(e) {

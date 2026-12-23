@@ -30,7 +30,7 @@ const header = `/**
 const footer = `
 function doGet(e) { return KWC.doGet(e); }
 function doPost(e) { return KWC.doPost(e); }
-// Run this once so Google asks for permission to send red flag emails. It sends nothing.
+// Run this once so Google asks for permission to reach the mail script (Mailer.gs). It sends nothing.
 function authoriseEmail() { return KWC.authoriseEmail(); }
 `;
 
