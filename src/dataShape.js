@@ -37,6 +37,7 @@ export function cleanSettings(s) {
     currency: str(src.currency ?? 'AUD', 3).toUpperCase(),
     brand,
     rfSender: str(src.rfSender, 100),
+    rfFrom: str(src.rfFrom, 200).trim(),
   };
   for (const key of SETTINGS_LISTS) {
     // older saved settings have no red flag lists yet: give them the defaults

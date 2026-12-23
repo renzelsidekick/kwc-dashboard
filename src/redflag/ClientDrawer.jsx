@@ -79,7 +79,7 @@ export function NoteBox({ value, disabled, onSave, placeholder, label = 'Follow-
   );
 }
 
-function MessagePanel({ c, templates, sender, onCopy, canFollow, canSend, sending, onSend }) {
+function MessagePanel({ c, templates, sender, onCopy, canFollow, canSend, sending, onSend, canEmail, emailing, onEmail }) {
   const [channel, setChannel] = useState(c.phone || c._contactsHidden || !c.email ? 'sms' : 'email');
   const list = templatesFor(templates, c, channel);
   const [pick, setPick] = useState('');
@@ -94,7 +94,10 @@ function MessagePanel({ c, templates, sender, onCopy, canFollow, canSend, sendin
 
   const missing = !c._contactsHidden && (channel === 'sms' ? !c.phone : !c.email);
   const chars = [...body].length;
-  const sendable = channel === 'sms' && canSend && canFollow && !!c.phone;
+  const isSms = channel === 'sms';
+  const sendable = canFollow && (isSms ? canSend && !!c.phone : canEmail && !!c.email);
+  const busy = isSms ? sending : emailing;
+  const verb = isSms ? 'Send SMS' : 'Send email';
   return (
     <div className="rf-sec">
       <h4 className="label">Message for {firstName(c)}</h4>
@@ -126,7 +129,7 @@ function MessagePanel({ c, templates, sender, onCopy, canFollow, canSend, sendin
           <textarea rows={channel === 'email' ? 10 : 5} value={body} onChange={(e) => setBody(e.target.value)} aria-label="Message" />
           <div className="rf-row spread">
             <span className="muted small">
-              {channel === 'sms' ? `${chars} characters · ${Math.max(1, Math.ceil(chars / 160))} SMS` : 'Filled in from their details. Edit before copying if you like.'}
+              {channel === 'sms' ? `${chars} characters · ${Math.max(1, Math.ceil(chars / 160))} SMS` : sendable ? `Goes to ${c.email}. Edit it first if you like.` : 'Filled in from their details. Edit before copying if you like.'}
             </span>
             <span className="rf-row">
               <button type="button" className="btn btn-small btn-outline" onClick={() => onCopy(body)}>Copy</button>
@@ -136,8 +139,8 @@ function MessagePanel({ c, templates, sender, onCopy, canFollow, canSend, sendin
                 </button>
               )}
               {sendable && (
-                <button type="button" className="btn btn-small btn-navy" disabled={sending || !body.trim()} onClick={() => onSend(c, body)}>
-                  {sending ? 'Sending…' : c.follow.sms ? 'Send SMS again' : 'Send SMS'}
+                <button type="button" className="btn btn-small btn-navy" disabled={busy || !body.trim() || (!isSms && !subject.trim())} onClick={() => (isSms ? onSend(c, body) : onEmail(c, subject, body))}>
+                  {busy ? 'Sending…' : c.follow[channel] ? `${verb} again` : verb}
                 </button>
               )}
             </span>
@@ -153,7 +156,7 @@ function MessagePanel({ c, templates, sender, onCopy, canFollow, canSend, sendin
   );
 }
 
-export default function ClientDrawer({ c, rf, outcomes, templates, sender, canFollow, canEdit, canSend, sending, onToggle, onSave, onCopy, onSend, onCameBack, onStaff, onClose }) {
+export default function ClientDrawer({ c, rf, outcomes, templates, sender, canFollow, canEdit, canSend, sending, onToggle, onSave, onCopy, onSend, canEmail, emailing, onEmail, onCameBack, onStaff, onClose }) {
   const tel = (c.phone || '').replace(/[^\d+]/g, '');
   const prev = lastContact(rf.weeks, rf.follow, rf.week, c.key);
   const recent = rf.weeks.slice(0, 8).reverse();
@@ -234,7 +237,7 @@ export default function ClientDrawer({ c, rf, outcomes, templates, sender, canFo
           </p>
         </div>
 
-        <MessagePanel c={c} templates={templates} sender={sender} onCopy={(text, ch) => onCopy(text, ch && c, ch)} canFollow={canFollow} canSend={canSend} sending={sending} onSend={onSend} />
+        <MessagePanel c={c} templates={templates} sender={sender} onCopy={(text, ch) => onCopy(text, ch && c, ch)} canFollow={canFollow} canSend={canSend} sending={sending} onSend={onSend} canEmail={canEmail} emailing={emailing} onEmail={onEmail} />
 
         <div className="rf-sec">
           <h4 className="label">Membership</h4>

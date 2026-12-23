@@ -11,7 +11,7 @@ import { enrichWeek, useRedFlags, weekCounts } from '../redflag/useRedFlags.js';
 import { downloadSheet, readReport } from '../redflag/excel.js';
 import { copyText } from '../redflag/copy.js';
 import { sendSms, useMessengerLink } from '../redflag/messenger.js';
-import { CHANNELS, MAX_WEEKS, STATUS, addDays, contacted, displayName, fillTemplate, fmt, fmtNum, isDay, templatesFor, weekLabel } from '../redflag/logic.js';
+import { CHANNELS, MAX_WEEKS, STATUS, addDays, contacted, displayName, fillTemplate, fmt, fmtNum, isDay, templateFits, templatesFor, weekLabel } from '../redflag/logic.js';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -87,6 +87,9 @@ export default function RedFlags() {
   const [sending, setSending] = useState(() => new Set()); // client keys with a text on its way
   const sendingRef = useRef(new Set());
   const canSend = useMessengerLink();
+  const [emailBox, setEmailBox] = useState(null); // { client, subject, body } waiting for Send
+  const [emailing, setEmailing] = useState(() => new Set()); // client keys with an email on its way
+  const emailingRef = useRef(new Set());
   const fileRef = useRef(null);
 
   const level = perms.redflags;
@@ -97,6 +100,7 @@ export default function RedFlags() {
   const outcomes = s.rfOutcomes || [];
   const goodOutcomes = new Set(outcomes.filter((o) => o.good).map((o) => o.id));
   const sender = s.rfSender || user.name || user.username;
+  const canEmail = rf.canEmail && !!s.rfFrom; // the Google script can send, and an admin has chosen the sender
   const hideContacts = !perms.contactDetails;
 
   useEffect(() => {
@@ -286,6 +290,36 @@ export default function RedFlags() {
     const t = templatesFor(templates, c, 'sms')[0];
     return t ? fillTemplate(t.body, c, sender) : '';
   };
+  // Sends from the Google account that runs the dashboard's script.
+  const sendEmail = async (c, subject, body) => {
+    if (!canFollow || !c.email || !subject.trim() || !body.trim() || emailingRef.current.has(c.key)) return;
+    emailingRef.current.add(c.key);
+    setEmailing(new Set(emailingRef.current));
+    notify(`Emailing ${displayName(c)}…`);
+    const r = await rf.sendEmail(rf.week, c.key, { subject, body, seen: c.follow.email || '' });
+    emailingRef.current.delete(c.key);
+    setEmailing(new Set(emailingRef.current));
+    notify(r.ok ? `Email sent to ${displayName(c)}.` : `${displayName(c)}: ${r.message}`, r.ok ? 'info' : 'error');
+  };
+  const emailFor = (c) => {
+    const t = templatesFor(templates, c, 'email').find((x) => templateFits(x, c));
+    return { client: c, subject: t ? fillTemplate(t.subject, c, sender) : '', body: t ? fillTemplate(t.body, c, sender) : '' };
+  };
+  const emailButton = (c) =>
+    canEmail && canFollow && c.email ? (
+      <button
+        type="button"
+        className={`rf-copy ${c.follow.email ? 'sent' : ''}`}
+        title={c.follow.email ? 'Already emailed. Click to send another.' : 'Check the email, then send it'}
+        disabled={emailing.has(c.key)}
+        onClick={(e) => {
+          e.stopPropagation();
+          setEmailBox(emailFor(c));
+        }}
+      >
+        {emailing.has(c.key) ? 'Sending…' : c.follow.email ? 'Email sent' : 'Send email'}
+      </button>
+    ) : null;
   const copySms = (c) =>
     canSend && canFollow && c.phone && smsFor(c) ? (
       <button
@@ -511,7 +545,7 @@ export default function RedFlags() {
                     {backFor(c)}
                     {staffFor(c)}
                     <div className="grow"><div className="strong">{displayName(c)}</div><div className="muted small">{c.groups.join(', ') || '—'}{c.auto ? ' · auto-renew' : ''}</div></div>
-                    {copySms(c)} <RepeatTag c={c} />
+                    {copySms(c)} {emailButton(c)} <RepeatTag c={c} />
                     <span className="nowrap">{c.days != null ? <><b>{c.days}</b> <span className="muted small">days</span></> : <span className="muted small">none in 12m</span>}</span>
                   </li>
                 ))}
@@ -589,7 +623,7 @@ export default function RedFlags() {
                     {staffFor(c)}
                       <div className="grow">
                         <div className="strong">{displayName(c)}</div>
-                        <div className="muted small nowrap">{c.id ? `#${c.id} ` : ''}<RepeatTag c={c} /> {copySms(c)}</div>
+                        <div className="muted small nowrap">{c.id ? `#${c.id} ` : ''}<RepeatTag c={c} /> {copySms(c)} {emailButton(c)}</div>
                       </div>
                     </div>
                   </td>
@@ -661,7 +695,7 @@ export default function RedFlags() {
                   <div><StatusPill c={c} /> <RepeatTag c={c} /></div>
                   {!hideContacts && <div className="small rf-contact">{c.phone || <span className="muted">No phone</span>}<br /><span className="muted">{c.email || 'No email'}</span></div>}
                   <div className="rf-row" onClick={(e) => e.stopPropagation()}>
-                    {copySms(c)}
+                    {copySms(c)} {emailButton(c)}
                     <ChannelChips c={c} canFollow={canFollow} onToggle={toggle} small />
                     {outcomeName(c.follow) && <span className="pill-tag">{outcomeName(c.follow)}</span>}
                   </div>
@@ -843,6 +877,9 @@ export default function RedFlags() {
           canSend={canSend}
           sending={sending.has(open.key)}
           onSend={sendText}
+          canEmail={canEmail}
+          emailing={emailing.has(open.key)}
+          onEmail={sendEmail}
           onCameBack={(c) => (c.follow.cameBack ? unCameBack([c]) : markCameBack([c]))}
           onStaff={(c) => toStaff([c], !c.staff)}
           onClose={() => setOpenKey(null)}
@@ -914,6 +951,32 @@ export default function RedFlags() {
           {smsBox.client.follow.sms && <p className="rf-warn">They were already sent an SMS this week.</p>}
           <textarea rows={7} value={smsBox.text} onChange={(e) => { const text = e.target.value; setSmsBox((b) => ({ ...b, text })); }} aria-label="Message" />
           <p className="muted small">Goes to {smsBox.client.phone} from Mindbody Messenger.</p>
+        </Modal>
+      )}
+
+      {emailBox && (
+        <Modal
+          title={`Email ${displayName(emailBox.client)}`}
+          onClose={() => setEmailBox(null)}
+          footer={
+            <>
+              <button className="btn btn-ghost" onClick={() => setEmailBox(null)}>Cancel</button>
+              <button className="btn btn-navy" disabled={!emailBox.subject.trim() || !emailBox.body.trim() || emailing.has(emailBox.client.key)} onClick={() => { sendEmail(emailBox.client, emailBox.subject, emailBox.body); setEmailBox(null); }}>
+                {emailBox.client.follow.email ? 'Send again' : 'Send email'}
+              </button>
+            </>
+          }
+        >
+          {emailBox.client.follow.email && <p className="rf-warn">They were already sent an email this week.</p>}
+          <div className="field">
+            <label className="label" htmlFor="rf-email-subject">Subject</label>
+            <input id="rf-email-subject" value={emailBox.subject} onChange={(e) => { const subject = e.target.value; setEmailBox((b) => ({ ...b, subject })); }} />
+          </div>
+          <div className="field">
+            <label className="label" htmlFor="rf-email-body">Message</label>
+            <textarea id="rf-email-body" rows={12} value={emailBox.body} onChange={(e) => { const body = e.target.value; setEmailBox((b) => ({ ...b, body })); }} />
+          </div>
+          <p className="muted small">Goes to {emailBox.client.email}. Sent from {s.rfFrom}.</p>
         </Modal>
       )}
 

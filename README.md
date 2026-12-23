@@ -19,6 +19,7 @@ It works like KWC Hub: the website runs free on **GitHub Pages**, and all data i
   Overview by membership, class type and time away; a searchable client list with Excel download; SMS / email / call ticks,
   outcomes and notes per client; copy-ready messages from templates; History of the newest 26 weeks.
   **Send SMS** sends through Mindbody Messenger once the Chrome extension in [`extension/`](extension/README.md) is added.
+  **Send email** sends from the Google account that runs the dashboard's script (see [Sending emails](#sending-emails)).
   Admins can bring the weeks over from KWC Hub once (History → Move the report over from KWC Hub).
 - **Team** (admin): add people with a username and temporary password, and choose for each person:
   Overview shown or hidden; Pipeline and Members as view and edit, view only, or hidden;
@@ -52,6 +53,20 @@ Passwords are stored only as salted hashes.
 
 The tabs **Users**, **Sessions**, **Records**, **Meta** and **Log** are created automatically.
 Users and Sessions are hidden. Don't edit those two by hand.
+
+## Sending emails
+
+Red flag emails are sent by Google, from the account that deployed `Code.gs`.
+Google allows about 1,500 a day on Google Workspace, or 100 on a free Gmail account.
+
+1. Paste the newest [`Code.gs`](apps-script/Code.gs) and click **Save**.
+2. Next to **Run**, choose **authoriseEmail**, click **Run** and allow the permissions. It sends nothing.
+   The log at the bottom shows which address emails will come from.
+   Do this before step 3, or the dashboard may stop loading until it's allowed.
+3. Deploy → Manage deployments → ✏️ Edit → Version: **New version** → Deploy.
+4. In the dashboard's **Settings**, fill in **Send red flag emails from** with that address, then send yourself a test.
+
+If the account and the address in Settings don't match, nothing is sent and the dashboard says so.
 
 ## The website (GitHub Pages)
 
