@@ -5,6 +5,8 @@ import Modal, { ConfirmDialog } from '../components/Modal.jsx';
 import ClientDrawer, { ChannelChips, RepeatTag, StatusPill } from '../redflag/ClientDrawer.jsx';
 import HubTransfer from '../redflag/HubTransfer.jsx';
 import DeleteButton from '../components/DeleteButton.jsx';
+import CameBackFields, { remindState } from '../redflag/CameBackFields.jsx';
+import { localDate } from '../utils.js';
 import { enrichWeek, useRedFlags, weekCounts } from '../redflag/useRedFlags.js';
 import { downloadSheet, readReport } from '../redflag/excel.js';
 import { copyText } from '../redflag/copy.js';
@@ -14,6 +16,7 @@ const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'clients', label: 'Clients' },
   { id: 'followups', label: 'Follow-ups' },
+  { id: 'cameback', label: 'Came back' },
   { id: 'history', label: 'History' },
 ];
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
@@ -74,7 +77,8 @@ export default function RedFlags() {
   const [upload, setUpload] = useState(null); // parsed report waiting for a yes
   const [busy, setBusy] = useState('');
   const [deleting, setDeleting] = useState(null);
-  const [removing, setRemoving] = useState(null);
+  const [removing, setRemoving] = useState(null); // one client, or a list of ticked clients
+  const [picked, setPicked] = useState(() => new Set()); // ticked client keys
   const [copyBox, setCopyBox] = useState(null); // { text, client, channel }
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef(null);
@@ -94,6 +98,7 @@ export default function RedFlags() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+  useEffect(() => setPicked(new Set()), [rf.week]);
   const go = (t, f) => {
     if (f) setFilters({ ...blankFilters(), ...f });
     window.location.hash = `#/redflags/${t}`;
@@ -125,6 +130,96 @@ export default function RedFlags() {
         onClick={() => (c.follow.removed ? save(c, { removed: '' }, true) : setRemoving(c))}
       />
     );
+  // ----- Ticks and "came back" -----
+  const isPicked = (c) => picked.has(c.key);
+  const flip = (c) => setPicked((cur) => { const n = new Set(cur); n.has(c.key) ? n.delete(c.key) : n.add(c.key); return n; });
+  const clearPicked = () => setPicked(new Set());
+  const tickFor = (c) =>
+    canFollow && (
+      <input
+        type="checkbox"
+        className="rf-tick"
+        checked={isPicked(c)}
+        onChange={() => flip(c)}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+        aria-label={`Tick ${displayName(c)}`}
+      />
+    );
+  // Saves the same change for one client or many.
+  const saveAll = (list, patch) => {
+    if (list.length === 1) return rf.saveFollow(rf.week, list[0].key, patch);
+    return rf.saveFollowMany(rf.week, list.map((c) => c.key), patch);
+  };
+  const markCameBack = (list) => {
+    const todo = list.filter((c) => !c.follow.cameBack);
+    if (!todo.length) return;
+    saveAll(todo, { cameBack: localDate(), cameBackRemind: localDate(7) });
+    setOpenKey(null);
+    clearPicked();
+    notify(todo.length === 1 ? `${displayName(todo[0])} moved to Came back, with a reminder in a week.` : `${todo.length} clients moved to Came back, with a reminder in a week.`);
+  };
+  const unCameBack = (list) => {
+    const todo = list.filter((c) => c.follow.cameBack);
+    if (!todo.length) return;
+    saveAll(todo, { cameBack: '', cameBackRemind: '' });
+    clearPicked();
+    notify(todo.length === 1 ? `${displayName(todo[0])} is back on the red flag list.` : `${todo.length} clients are back on the red flag list.`);
+  };
+  const putBack = (list) => {
+    saveAll(list, { removed: '' });
+    clearPicked();
+    notify(list.length === 1 ? `${displayName(list[0])} is back on the list.` : `${list.length} clients are back on the list.`);
+  };
+  const backFor = (c) =>
+    canFollow && !c.follow.removed && !c.follow.cameBack && (
+      <button
+        type="button"
+        className="del-btn came-back-btn"
+        title="Came back"
+        aria-label={`Came back ${displayName(c)}`}
+        onClick={(e) => { e.stopPropagation(); markCameBack([c]); }}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+      </button>
+    );
+  // "Select all" and what to do with the ticked clients, at the top of a list.
+  const bulkBar = (list, mode = 'live') => {
+    if (!canFollow || !list.length) return null;
+    const ticked = list.filter(isPicked);
+    const all = ticked.length === list.length;
+    const setAll = () => setPicked((cur) => {
+      const n = new Set(cur);
+      list.forEach((c) => (all ? n.delete(c.key) : n.add(c.key)));
+      return n;
+    });
+    return (
+      <div className="rf-bulk">
+        <label className="rf-bulk-all">
+          <input
+            type="checkbox"
+            className="rf-tick"
+            checked={all}
+            ref={(el) => el && (el.indeterminate = ticked.length > 0 && !all)}
+            onChange={setAll}
+            aria-label="Select all"
+          />
+          <span>{ticked.length ? `${ticked.length} ticked` : 'Select all'}</span>
+        </label>
+        {ticked.length > 0 && (
+          <div className="rf-row">
+            {mode === 'live' && <button type="button" className="btn btn-small btn-good" onClick={() => markCameBack(ticked)}>✓ Came back</button>}
+            {mode === 'cameback' && <button type="button" className="btn btn-small btn-outline" onClick={() => unCameBack(ticked)}>Move back to the list</button>}
+            {mode === 'removed' && canEdit && <button type="button" className="btn btn-small btn-outline" onClick={() => putBack(ticked)}>Put back on the list</button>}
+            {mode !== 'removed' && canEdit && <button type="button" className="btn btn-small btn-danger-ghost" onClick={() => setRemoving(ticked)}>Remove from list</button>}
+            <button type="button" className="link-btn small" onClick={clearPicked}>Clear ticks</button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const toggle = (c, ch) => {
     const on = !c.follow[ch];
     save(c, { [ch]: on ? new Date().toISOString() : '' });
@@ -270,11 +365,12 @@ export default function RedFlags() {
   );
   else if (tab === 'clients') body = ClientsView();
   else if (tab === 'followups') body = FollowupsView();
+  else if (tab === 'cameback') body = CameBackView();
   else if (tab === 'history') body = HistoryView();
   else body = OverviewView();
 
   function OverviewView() {
-    const L = week.live;
+    const L = [...week.live, ...week.cameBack];
     const n = L.length;
     const ct = counts(L);
     const total = week.info.total;
@@ -309,7 +405,7 @@ export default function RedFlags() {
           <button type="button" className="card kpi rf-kpi" onClick={() => go('clients', { status: 'away' })}>
             <div className="label">Still no visit</div><div className="kpi-value">{ct.away}</div><div className="muted small">Need a follow-up this week</div>
           </button>
-          <button type="button" className="card kpi rf-kpi" onClick={() => go('clients', { status: 'back' })}>
+          <button type="button" className="card kpi rf-kpi" onClick={() => go('cameback')}>
             <div className="label">Came back</div><div className="kpi-value">{ct.back}</div><div className="muted small">Visited after Sunday {fmt(week.info.end, { noYear: true })}</div>
           </button>
           <button type="button" className="card kpi rf-kpi" onClick={() => go('clients', { status: 'none' })}>
@@ -346,16 +442,21 @@ export default function RedFlags() {
               <a className="link" href="#/redflags/followups">Follow-ups →</a>
             </div>
             {priority.length === 0 ? <p className="muted">Everyone has come back. Nice.</p> : (
+              <>
+              {bulkBar(priority)}
               <ul className="rf-list">
                 {priority.map((c) => (
                   <li key={c.key} onClick={() => setOpenKey(c.key)} onKeyDown={(e) => e.key === 'Enter' && setOpenKey(c.key)} tabIndex={0}>
+                    {tickFor(c)}
                     {binFor(c)}
+                    {backFor(c)}
                     <div className="grow"><div className="strong">{displayName(c)}</div><div className="muted small">{c.groups.join(', ') || '—'}{c.auto ? ' · auto-renew' : ''}</div></div>
                     {copySms(c)} <RepeatTag c={c} />
                     <span className="nowrap">{c.days != null ? <><b>{c.days}</b> <span className="muted small">days</span></> : <span className="muted small">none in 12m</span>}</span>
                   </li>
                 ))}
               </ul>
+              </>
             )}
           </div>
         </section>
@@ -405,6 +506,7 @@ export default function RedFlags() {
           <select value={f.fu} onChange={set('fu')} aria-label="Follow-up">{opt('', 'Any follow-up')}{opt('todo', 'Not contacted yet')}{opt('done', 'Contacted')}{opt('removed', `Removed from list (${week.removed.length})`)}</select>
           <button className="btn btn-outline" onClick={() => exportList(sorted, 'clients')} disabled={!sorted.length}>Download Excel</button>
         </div>
+        {bulkBar(sorted, f.fu === 'removed' ? 'removed' : 'live')}
         <div className="table-wrap">
           <table className="rf-table">
             <thead>
@@ -421,7 +523,9 @@ export default function RedFlags() {
                 <tr key={c.key} className="clickable" tabIndex={0} onClick={() => setOpenKey(c.key)} onKeyDown={(e) => e.key === 'Enter' && setOpenKey(c.key)}>
                   <td>
                     <div className="name-cell">
+                      {tickFor(c)}
                       {binFor(c)}
+                      {backFor(c)}
                       <div className="grow">
                         <div className="strong">{displayName(c)}</div>
                         <div className="muted small nowrap">{c.id ? `#${c.id} ` : ''}<RepeatTag c={c} /> {copySms(c)}</div>
@@ -483,10 +587,14 @@ export default function RedFlags() {
           {list.length === 0 ? (
             <p className="muted center rf-pad">{fuTab === 'todo' ? 'Everyone on the list has been contacted. 🎉' : 'Nobody here yet.'}</p>
           ) : (
+            <>
+            {bulkBar(list)}
             <ul className="rf-list rf-fu">
               {list.map((c) => (
                 <li key={c.key} onClick={() => setOpenKey(c.key)} onKeyDown={(e) => e.key === 'Enter' && setOpenKey(c.key)} tabIndex={0}>
+                  {tickFor(c)}
                   {binFor(c)}
+                  {backFor(c)}
                   <div className="grow"><div className="strong">{displayName(c)}</div><div className="muted small">{c.groups.join(', ') || '—'}{c.options[0] ? ` · ${c.options[0]}` : ''}</div></div>
                   <div><StatusPill c={c} /> <RepeatTag c={c} /></div>
                   {!hideContacts && <div className="small rf-contact">{c.phone || <span className="muted">No phone</span>}<br /><span className="muted">{c.email || 'No email'}</span></div>}
@@ -498,6 +606,69 @@ export default function RedFlags() {
                 </li>
               ))}
             </ul>
+            </>
+          )}
+        </section>
+      </>
+    );
+  }
+
+  function CameBackView() {
+    const today = localDate();
+    const list = [...week.cameBack].sort((a, b) => {
+      const ra = a.follow.cameBackRemind || '9999';
+      const rb = b.follow.cameBackRemind || '9999';
+      return ra.localeCompare(rb) || displayName(a).localeCompare(displayName(b));
+    });
+    const due = list.filter((c) => remindState(c.follow, today)?.due);
+    const fromExcel = week.live.filter((c) => c.status === 'back');
+    return (
+      <>
+        <section className="kpi-grid">
+          <div className="card kpi"><div className="label">Came back</div><div className="kpi-value">{list.length}</div><div className="muted small">Moved here from this week’s list</div></div>
+          <div className="card kpi"><div className="label">Reminders due</div><div className="kpi-value">{due.length}</div><div className="muted small">Today or overdue</div></div>
+          <div className="card kpi"><div className="label">Visited, not moved yet</div><div className="kpi-value">{fromExcel.length}</div><div className="muted small">Visited after Sunday {fmt(week.info.end, { noYear: true })}, per the Excel</div></div>
+        </section>
+        {fromExcel.length > 0 && canFollow && (
+          <section className="card">
+            <div className="card-head">
+              <div><div className="label">Visited after Sunday</div><p className="muted small">The Excel shows these clients visited after the week ended. Move them here when you’re ready.</p></div>
+              <button type="button" className="btn btn-small btn-good" onClick={() => markCameBack(fromExcel)}>✓ Move all {fromExcel.length}</button>
+            </div>
+            <ul className="rf-list">
+              {fromExcel.map((c) => (
+                <li key={c.key} onClick={() => setOpenKey(c.key)} onKeyDown={(e) => e.key === 'Enter' && setOpenKey(c.key)} tabIndex={0}>
+                  <div className="grow"><div className="strong">{displayName(c)}</div><div className="muted small">{c.groups.join(', ') || '—'}</div></div>
+                  <StatusPill c={c} />
+                  <button type="button" className="btn btn-small btn-good" onClick={(e) => { e.stopPropagation(); markCameBack([c]); }}>✓ Came back</button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <section className="card flush">
+          {list.length === 0 ? (
+            <p className="muted center rf-pad">Nobody here yet. Press <b>✓ Came back</b> on a client to move them here.</p>
+          ) : (
+            <>
+              {bulkBar(list, 'cameback')}
+              <ul className="rf-cb-list">
+                {list.map((c) => (
+                  <li key={c.key} className={remindState(c.follow, today)?.due ? 'due' : ''}>
+                    <div className="name-cell">
+                      {tickFor(c)}
+                      {binFor(c)}
+                      <div className="grow">
+                        <button type="button" className="link-btn strong" onClick={() => setOpenKey(c.key)}>{displayName(c)}</button>
+                        <div className="muted small">{c.groups.join(', ') || '—'}{c.lastVisit ? ` · last visit in the Excel ${fmtNum(c.lastVisit)}` : ''}</div>
+                      </div>
+                      {canFollow && <button type="button" className="btn btn-small btn-outline" onClick={() => unCameBack([c])}>Move back to the list</button>}
+                    </div>
+                    <CameBackFields c={c} disabled={!canFollow} onSave={save} />
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </section>
       </>
@@ -551,13 +722,18 @@ export default function RedFlags() {
     );
   }
 
+  const remindersDue = week ? week.cameBack.filter((c) => remindState(c.follow)?.due).length : 0;
+
   return (
     <div className={`rf-page ${dragging ? 'dragging' : ''}`} {...dropProps}>
       {header}
       <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ''; }} />
       <nav className="seg rf-tabs" aria-label="Red flag sections">
         {TABS.map((t) => (
-          <a key={t.id} href={`#/redflags/${t.id}`} className={t.id === tab ? 'on' : ''} aria-current={t.id === tab ? 'page' : undefined}>{t.label}</a>
+          <a key={t.id} href={`#/redflags/${t.id}`} className={t.id === tab ? 'on' : ''} aria-current={t.id === tab ? 'page' : undefined}>
+            {t.label}
+            {t.id === 'cameback' && remindersDue > 0 && <span className="nav-badge" aria-label={`${remindersDue} reminders due`}>{remindersDue}</span>}
+          </a>
         ))}
       </nav>
       {busy && <div className="card rf-busy"><div className="spinner small-spinner" /> {busy}</div>}
@@ -576,6 +752,7 @@ export default function RedFlags() {
           onToggle={toggle}
           onSave={save}
           onCopy={doCopy}
+          onCameBack={(c) => (c.follow.cameBack ? unCameBack([c]) : markCameBack([c]))}
           onClose={() => setOpenKey(null)}
         />
       )}
@@ -614,10 +791,17 @@ export default function RedFlags() {
 
       {removing && (
         <ConfirmDialog
-          title={`Remove ${displayName(removing)}?`}
-          message="They come off this week’s red flag list for everyone. You can put them back any time: in Clients, choose “Removed from list” in the follow-up filter."
+          title={Array.isArray(removing) ? `Remove ${plural(removing.length, 'client')}?` : `Remove ${displayName(removing)}?`}
+          message={`They come off this week’s red flag list for everyone. You can put them back any time: in Clients, choose “Removed from list” in the follow-up filter.`}
           confirmLabel="Remove"
-          onConfirm={() => { save(removing, { removed: new Date().toISOString() }, true); setRemoving(null); }}
+          onConfirm={() => {
+            if (Array.isArray(removing)) {
+              saveAll(removing, { removed: new Date().toISOString() });
+              clearPicked();
+              notify(`${plural(removing.length, 'client')} taken off this week’s list.`);
+            } else save(removing, { removed: new Date().toISOString() }, true);
+            setRemoving(null);
+          }}
           onCancel={() => setRemoving(null)}
         />
       )}

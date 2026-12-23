@@ -1,3 +1,4 @@
+import CameBackFields from './CameBackFields.jsx';
 import { useEffect, useRef, useState } from 'react';
 import Modal from '../components/Modal.jsx';
 import { CHANNELS, STATUS, displayName, fillTemplate, firstName, fmt, shortDateTime, templatesFor, weekLabel } from './logic.js';
@@ -5,7 +6,7 @@ import { lastContact } from './useRedFlags.js';
 
 export function StatusPill({ c }) {
   const s = STATUS[c.status];
-  const text = c.status === 'away' ? `No visit since ${fmt(c.lastVisit, { noYear: true })}` : c.status === 'back' ? `Came back ${fmt(c.lastVisit, { noYear: true })}` : s.label;
+  const text = c.status === 'away' ? `No visit since ${fmt(c.lastVisit, { noYear: true })}` : c.status === 'back' ? `Came back ${fmt(c.follow?.cameBack || c.lastVisit, { noYear: true })}` : s.label;
   return <span className={`rf-status ${s.tone}`}>{text}</span>;
 }
 
@@ -39,7 +40,7 @@ export function ChannelChips({ c, canFollow, onToggle, small = false }) {
   );
 }
 
-function NoteBox({ value, disabled, onSave }) {
+export function NoteBox({ value, disabled, onSave, placeholder, label = 'Follow-up notes' }) {
   const [text, setText] = useState(value || '');
   const timer = useRef(null);
   const saved = useRef(value || '');
@@ -62,7 +63,8 @@ function NoteBox({ value, disabled, onSave }) {
   return (
     <textarea
       rows={3}
-      placeholder="Notes, e.g. left a voicemail, injured, on holiday until…"
+      placeholder={placeholder || 'Notes, e.g. left a voicemail, injured, on holiday until…'}
+      aria-label={label}
       value={text}
       disabled={disabled}
       onChange={(e) => {
@@ -139,7 +141,7 @@ function MessagePanel({ c, templates, sender, onCopy, canFollow }) {
   );
 }
 
-export default function ClientDrawer({ c, rf, outcomes, templates, sender, canFollow, canEdit, onToggle, onSave, onCopy, onClose }) {
+export default function ClientDrawer({ c, rf, outcomes, templates, sender, canFollow, canEdit, onToggle, onSave, onCopy, onCameBack, onClose }) {
   const tel = (c.phone || '').replace(/[^\d+]/g, '');
   const prev = lastContact(rf.weeks, rf.follow, rf.week, c.key);
   const recent = rf.weeks.slice(0, 8).reverse();
@@ -157,18 +159,31 @@ export default function ClientDrawer({ c, rf, outcomes, templates, sender, canFo
           <StatusPill c={c} /> <RepeatTag c={c} />
           {c.id && <span className="muted small">Member #{c.id}</span>}
           {c.follow.removed && <span className="pill-tag warn">Removed from this week’s list</span>}
+          {c.follow.cameBack && <span className="pill-tag good">In Came back</span>}
         </div>
         <div className="rf-row">
           {tel && <a className="btn btn-small btn-outline" href={`tel:${tel}`}>Call</a>}
           {tel && <a className="btn btn-small btn-outline" href={`sms:${tel}`}>Text</a>}
           {c.email && <a className="btn btn-small btn-outline" href={`mailto:${c.email}`}>Email</a>}
           {tel && <button type="button" className="btn btn-small btn-outline" onClick={() => onCopy(c.phone)}>Copy phone</button>}
+          {canFollow && !c.follow.removed && (
+            <button type="button" className={`btn btn-small ${c.follow.cameBack ? 'btn-outline' : 'btn-good'} push-right`} onClick={() => onCameBack(c)}>
+              {c.follow.cameBack ? 'Not came back' : '✓ Came back'}
+            </button>
+          )}
           {canEdit && (
-            <button type="button" className="btn btn-small btn-danger-ghost push-right" onClick={() => onSave(c, { removed: c.follow.removed ? '' : new Date().toISOString() }, true)}>
+            <button type="button" className={`btn btn-small btn-danger-ghost ${canFollow && !c.follow.removed ? '' : 'push-right'}`} onClick={() => onSave(c, { removed: c.follow.removed ? '' : new Date().toISOString() }, true)}>
               {c.follow.removed ? 'Put back on the list' : 'Remove from list'}
             </button>
           )}
         </div>
+
+        {c.follow.cameBack && (
+          <div className="rf-sec">
+            <h4 className="label">Came back</h4>
+            <CameBackFields c={c} disabled={!canFollow} onSave={onSave} />
+          </div>
+        )}
 
         <div className="rf-sec">
           <h4 className="label">Follow-up · {weekLabel(rf.info)}</h4>

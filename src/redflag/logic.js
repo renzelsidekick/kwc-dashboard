@@ -291,6 +291,10 @@ export function cleanFollow(f) {
     outcomeName: str(src.outcomeName, 200),
     note: String(src.note ?? '').slice(0, 3000),
     removed: iso(src.removed),
+    // "Came back": the day they returned, a reminder to check on them, and notes
+    cameBack: isDay(src.cameBack) ? src.cameBack : '',
+    cameBackRemind: isDay(src.cameBackRemind) ? src.cameBackRemind : '',
+    cameBackNote: String(src.cameBackNote ?? '').slice(0, 3000),
     at: iso(src.at),
     by: str(src.by, 100),
   };

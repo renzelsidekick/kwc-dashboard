@@ -176,7 +176,7 @@ var KWC = (() => {
   }
   var iso = (v) => v && !isNaN(new Date(v)) ? new Date(v).toISOString() : "";
   function cleanFollow(f) {
-    var _a;
+    var _a, _b;
     const src = f && typeof f === "object" ? f : {};
     return {
       sms: iso(src.sms),
@@ -186,6 +186,10 @@ var KWC = (() => {
       outcomeName: str(src.outcomeName, 200),
       note: String((_a = src.note) != null ? _a : "").slice(0, 3e3),
       removed: iso(src.removed),
+      // "Came back": the day they returned, a reminder to check on them, and notes
+      cameBack: isDay(src.cameBack) ? src.cameBack : "",
+      cameBackRemind: isDay(src.cameBackRemind) ? src.cameBackRemind : "",
+      cameBackNote: String((_b = src.cameBackNote) != null ? _b : "").slice(0, 3e3),
       at: iso(src.at),
       by: str(src.by, 100)
     };
@@ -859,32 +863,68 @@ var KWC = (() => {
       return { ok: true };
     });
   }
-  var FOLLOW_FIELDS = ["sms", "email", "call", "outcome", "outcomeName", "note"];
+  var FOLLOW_FIELDS = ["sms", "email", "call", "outcome", "outcomeName", "note", "cameBack", "cameBackRemind", "cameBackNote"];
+  function saveOneFollow(user, start, key, patch, clientRows, followRows) {
+    const clientRow = clientRows.find((r) => r.id === `${wk(start)}|${key}`);
+    if (!clientRow) fail(404, "That client is no longer on this week\u2019s list. Refresh the page.");
+    const client = parseJson(clientRow.data, {});
+    const row = followRows.find((r) => r.id === `${wk(start)}|${key}`);
+    const before = cleanFollow(row ? parseJson(row.data, {}) : {});
+    const next = { ...before };
+    [...FOLLOW_FIELDS, "removed"].forEach((f) => f in patch && (next[f] = patch[f]));
+    const follow = cleanFollow({ ...next, at: (/* @__PURE__ */ new Date()).toISOString(), by: user.username });
+    writeRow(RF_FOLLOW, { _row: row == null ? void 0 : row._row, id: `${wk(start)}|${key}`, week: wk(start), data: JSON.stringify(follow), updated_at: Date.now() });
+    const changes = [];
+    ["sms", "email", "call"].forEach((ch) => {
+      if (follow[ch] && !before[ch]) changes.push({ sms: "SMS sent", email: "Email sent", call: "Called" }[ch]);
+      if (!follow[ch] && before[ch]) changes.push({ sms: "SMS sent", email: "Email sent", call: "Called" }[ch] + " cleared");
+    });
+    if (follow.outcome !== before.outcome) changes.push(`Outcome: ${follow.outcomeName || "not recorded"}`);
+    if (follow.note !== before.note) changes.push("Note");
+    if (follow.removed && !before.removed) changes.push("Removed from the list");
+    if (!follow.removed && before.removed) changes.push("Put back on the list");
+    if (follow.cameBack && !before.cameBack) changes.push(`Came back ${follow.cameBack}`);
+    else if (follow.cameBack !== before.cameBack) changes.push(follow.cameBack ? `Came back date ${follow.cameBack}` : "No longer marked came back");
+    if (follow.cameBackRemind !== before.cameBackRemind && follow.cameBack) changes.push(follow.cameBackRemind ? `Reminder ${follow.cameBackRemind}` : "Reminder cleared");
+    if (follow.cameBackNote !== before.cameBackNote) changes.push("Came back note");
+    return { follow, name: displayName(client), changes };
+  }
+  function checkFollowPatch(p, req) {
+    const patch = req.patch && typeof req.patch === "object" ? req.patch : {};
+    if ("removed" in patch) requireRf(p, "edit", "You can record follow-ups, but not take clients off the list.");
+    return patch;
+  }
   function rfSaveFollow(user, p, req) {
     const start = String(req.week || "");
     const key = String(req.key || "");
-    const patch = req.patch && typeof req.patch === "object" ? req.patch : {};
-    if ("removed" in patch) requireRf(p, "edit", "You can record follow-ups, but not take clients off the list.");
+    const patch = checkFollowPatch(p, req);
     return withLock(() => {
-      const clientRow = rfClientRows().find((r) => r.id === `${wk(start)}|${key}`);
-      if (!clientRow) fail(404, "That client is no longer on this week\u2019s list. Refresh the page.");
-      const client = parseJson(clientRow.data, {});
-      const row = rfFollowRows().find((r) => r.id === `${wk(start)}|${key}`);
-      const before = cleanFollow(row ? parseJson(row.data, {}) : {});
-      const next = { ...before };
-      [...FOLLOW_FIELDS, "removed"].forEach((f) => f in patch && (next[f] = patch[f]));
-      const follow = cleanFollow({ ...next, at: (/* @__PURE__ */ new Date()).toISOString(), by: user.username });
-      writeRow(RF_FOLLOW, { _row: row == null ? void 0 : row._row, id: `${wk(start)}|${key}`, week: wk(start), data: JSON.stringify(follow), updated_at: Date.now() });
-      const changes = [];
-      ["sms", "email", "call"].forEach((ch) => {
-        if (follow[ch] && !before[ch]) changes.push({ sms: "SMS sent", email: "Email sent", call: "Called" }[ch]);
-        if (!follow[ch] && before[ch]) changes.push({ sms: "SMS sent", email: "Email sent", call: "Called" }[ch] + " cleared");
+      const r = saveOneFollow(user, start, key, patch, rfClientRows(), rfFollowRows());
+      if (r.changes.length) log(user.username, "Red flag follow-up", `${r.name} (week of ${start}): ${r.changes.join(", ")}`);
+      return { follow: r.follow };
+    });
+  }
+  function rfSaveFollowMany(user, p, req) {
+    const start = String(req.week || "");
+    const keys = Array.isArray(req.keys) ? [...new Set(req.keys.map(String))].slice(0, 1e3) : [];
+    if (!keys.length) fail(400, "Tick at least one client first.");
+    const patch = checkFollowPatch(p, req);
+    return withLock(() => {
+      const clientRows = rfClientRows();
+      const followRows = rfFollowRows();
+      const follow = {};
+      const names = [];
+      let changes = [];
+      keys.forEach((key) => {
+        if (!clientRows.some((r2) => r2.id === `${wk(start)}|${key}`)) return;
+        const r = saveOneFollow(user, start, key, patch, clientRows, followRows);
+        follow[key] = r.follow;
+        if (r.changes.length) {
+          names.push(r.name);
+          changes = r.changes;
+        }
       });
-      if (follow.outcome !== before.outcome) changes.push(`Outcome: ${follow.outcomeName || "not recorded"}`);
-      if (follow.note !== before.note) changes.push("Note");
-      if (follow.removed && !before.removed) changes.push("Removed from the list");
-      if (!follow.removed && before.removed) changes.push("Put back on the list");
-      if (changes.length) log(user.username, "Red flag follow-up", `${displayName(client)} (week of ${start}): ${changes.join(", ")}`);
+      if (names.length) log(user.username, "Red flag follow-up", `${names.length} clients (week of ${start}): ${changes.join(", ")}. ${names.slice(0, 20).join(", ")}${names.length > 20 ? "\u2026" : ""}`);
       return { follow };
     });
   }
@@ -1053,6 +1093,9 @@ var KWC = (() => {
       case "rfSaveFollow":
         requireRf(p, "followup", "You can view the red flag report, but not record follow-ups.");
         return rfSaveFollow(user, p, req);
+      case "rfSaveFollowMany":
+        requireRf(p, "followup", "You can view the red flag report, but not record follow-ups.");
+        return rfSaveFollowMany(user, p, req);
     }
     requireAdmin(user);
     switch (action) {

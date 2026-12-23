@@ -87,6 +87,18 @@ export function useRedFlags() {
           return r.follow;
         });
       },
+      saveFollowMany(week, keys, patch) {
+        setState((s) => {
+          const wk = { ...(s.follow[week] || {}) };
+          keys.forEach((key) => (wk[key] = { ...wk[key], ...patch }));
+          return { ...s, follow: { ...s.follow, [week]: wk } };
+        });
+        return track(async () => {
+          const r = await call('rfSaveFollowMany', { week, keys, patch });
+          setState((s) => (s.week === week ? { ...s, follow: { ...s.follow, [week]: { ...(s.follow[week] || {}), ...r.follow } } } : s));
+          return r.follow;
+        });
+      },
       async importWeek(payload) {
         pending.current += 1;
         try {
@@ -126,7 +138,8 @@ export function enrichWeek({ week, weeks, clients, follow }) {
       if (!prev || !prev.has(c.key)) break;
       streak++;
     }
-    const status = statusOf(c, info.end);
+    // marked "came back" by staff counts as back, whatever the Excel says
+    const status = fw[c.key]?.cameBack ? 'back' : statusOf(c, info.end);
     return {
       ...c,
       status,
@@ -139,8 +152,9 @@ export function enrichWeek({ week, weeks, clients, follow }) {
   return {
     info,
     all,
-    live: all.filter((c) => !c.follow.removed),
+    live: all.filter((c) => !c.follow.removed && !c.follow.cameBack),
     removed: all.filter((c) => c.follow.removed),
+    cameBack: all.filter((c) => c.follow.cameBack && !c.follow.removed),
     prev: weeks.find((w) => w.start === addDays(week, -7)) || null,
   };
 }
@@ -153,7 +167,7 @@ export function weekCounts(w, follow) {
     const f = fw[key] || {};
     if (f.removed) return;
     out.total++;
-    out[statusOf({ lastVisit }, w.end)]++;
+    out[f.cameBack ? 'back' : statusOf({ lastVisit }, w.end)]++;
     if (contacted(f)) out.contacted++;
   });
   return out;
