@@ -10,6 +10,7 @@ import { localDate } from '../utils.js';
 import { enrichWeek, useRedFlags, weekCounts } from '../redflag/useRedFlags.js';
 import { downloadSheet, readReport } from '../redflag/excel.js';
 import { copyText } from '../redflag/copy.js';
+import { sendSms, useMessengerLink } from '../redflag/messenger.js';
 import { CHANNELS, MAX_WEEKS, STATUS, addDays, contacted, displayName, fillTemplate, fmt, fmtNum, isDay, templatesFor, weekLabel } from '../redflag/logic.js';
 
 const TABS = [
@@ -82,6 +83,10 @@ export default function RedFlags() {
   const [picked, setPicked] = useState(() => new Set()); // ticked client keys
   const [copyBox, setCopyBox] = useState(null); // { text, client, channel }
   const [dragging, setDragging] = useState(false);
+  const [smsBox, setSmsBox] = useState(null); // { client, text } waiting for Send
+  const [sending, setSending] = useState(() => new Set()); // client keys with a text on its way
+  const sendingRef = useRef(new Set());
+  const canSend = useMessengerLink();
   const fileRef = useRef(null);
 
   const level = perms.redflags;
@@ -262,12 +267,40 @@ export default function RedFlags() {
       () => setCopyBox({ text, client: c, channel: ch })
     );
   };
+  // Sends through Mindbody Messenger. Marked as sent only once Messenger shows it.
+  const sendText = async (c, text) => {
+    if (!canFollow || !c.phone || !text.trim() || sendingRef.current.has(c.key)) return;
+    const { week: inWeek } = rf;
+    sendingRef.current.add(c.key);
+    setSending(new Set(sendingRef.current));
+    notify(`Sending to ${displayName(c)}…`);
+    const r = await sendSms({ phone: c.phone, name: displayName(c), text });
+    sendingRef.current.delete(c.key);
+    setSending(new Set(sendingRef.current));
+    if (r.status === 'sent') {
+      rf.saveFollow(inWeek, c.key, { sms: new Date().toISOString() });
+      notify(`SMS sent to ${displayName(c)}.`);
+    } else notify(`${displayName(c)}: ${r.message}`, 'error');
+  };
   const smsFor = (c) => {
     const t = templatesFor(templates, c, 'sms')[0];
     return t ? fillTemplate(t.body, c, sender) : '';
   };
   const copySms = (c) =>
-    smsFor(c) ? (
+    canSend && canFollow && c.phone && smsFor(c) ? (
+      <button
+        type="button"
+        className={`rf-copy ${c.follow.sms ? 'sent' : ''}`}
+        title={c.follow.sms ? 'Already sent. Click to send another.' : 'Check the message, then send it'}
+        disabled={sending.has(c.key)}
+        onClick={(e) => {
+          e.stopPropagation();
+          setSmsBox({ client: c, text: smsFor(c) });
+        }}
+      >
+        {sending.has(c.key) ? 'Sending…' : c.follow.sms ? 'SMS sent' : 'Send SMS'}
+      </button>
+    ) : smsFor(c) ? (
       <button
         type="button"
         className={`rf-copy ${c.follow.sms ? 'sent' : ''}`}
@@ -807,6 +840,9 @@ export default function RedFlags() {
           onToggle={toggle}
           onSave={save}
           onCopy={doCopy}
+          canSend={canSend}
+          sending={sending.has(open.key)}
+          onSend={sendText}
           onCameBack={(c) => (c.follow.cameBack ? unCameBack([c]) : markCameBack([c]))}
           onStaff={(c) => toStaff([c], !c.staff)}
           onClose={() => setOpenKey(null)}
@@ -860,6 +896,25 @@ export default function RedFlags() {
           }}
           onCancel={() => setRemoving(null)}
         />
+      )}
+
+      {smsBox && (
+        <Modal
+          title={`Text ${displayName(smsBox.client)}`}
+          onClose={() => setSmsBox(null)}
+          footer={
+            <>
+              <button className="btn btn-ghost" onClick={() => setSmsBox(null)}>Cancel</button>
+              <button className="btn btn-navy" disabled={!smsBox.text.trim() || sending.has(smsBox.client.key)} onClick={() => { sendText(smsBox.client, smsBox.text); setSmsBox(null); }}>
+                {smsBox.client.follow.sms ? 'Send again' : 'Send SMS'}
+              </button>
+            </>
+          }
+        >
+          {smsBox.client.follow.sms && <p className="rf-warn">They were already sent an SMS this week.</p>}
+          <textarea rows={7} value={smsBox.text} onChange={(e) => { const text = e.target.value; setSmsBox((b) => ({ ...b, text })); }} aria-label="Message" />
+          <p className="muted small">Goes to {smsBox.client.phone} from Mindbody Messenger.</p>
+        </Modal>
       )}
 
       {copyBox && (

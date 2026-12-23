@@ -2,6 +2,7 @@ import CameBackFields from './CameBackFields.jsx';
 import { useEffect, useRef, useState } from 'react';
 import Modal from '../components/Modal.jsx';
 import { CHANNELS, STATUS, displayName, fillTemplate, firstName, fmt, shortDateTime, templatesFor, weekLabel } from './logic.js';
+import { SETUP_URL } from './messenger.js';
 import { lastContact } from './useRedFlags.js';
 
 export function StatusPill({ c }) {
@@ -78,7 +79,7 @@ export function NoteBox({ value, disabled, onSave, placeholder, label = 'Follow-
   );
 }
 
-function MessagePanel({ c, templates, sender, onCopy, canFollow }) {
+function MessagePanel({ c, templates, sender, onCopy, canFollow, canSend, sending, onSend }) {
   const [channel, setChannel] = useState(c.phone || c._contactsHidden || !c.email ? 'sms' : 'email');
   const list = templatesFor(templates, c, channel);
   const [pick, setPick] = useState('');
@@ -93,6 +94,7 @@ function MessagePanel({ c, templates, sender, onCopy, canFollow }) {
 
   const missing = !c._contactsHidden && (channel === 'sms' ? !c.phone : !c.email);
   const chars = [...body].length;
+  const sendable = channel === 'sms' && canSend && canFollow && !!c.phone;
   return (
     <div className="rf-sec">
       <h4 className="label">Message for {firstName(c)}</h4>
@@ -129,19 +131,29 @@ function MessagePanel({ c, templates, sender, onCopy, canFollow }) {
             <span className="rf-row">
               <button type="button" className="btn btn-small btn-outline" onClick={() => onCopy(body)}>Copy</button>
               {canFollow && (
-                <button type="button" className="btn btn-small btn-navy" onClick={() => onCopy(body, channel)}>
+                <button type="button" className={`btn btn-small ${sendable ? 'btn-outline' : 'btn-navy'}`} onClick={() => onCopy(body, channel)}>
                   Copy &amp; mark {channel === 'sms' ? 'SMS' : 'email'} sent
+                </button>
+              )}
+              {sendable && (
+                <button type="button" className="btn btn-small btn-navy" disabled={sending || !body.trim()} onClick={() => onSend(c, body)}>
+                  {sending ? 'Sending…' : c.follow.sms ? 'Send SMS again' : 'Send SMS'}
                 </button>
               )}
             </span>
           </div>
+          {channel === 'sms' && canFollow && !canSend && (
+            <p className="muted small">
+              Want to send from here? <a className="link" href={SETUP_URL} target="_blank" rel="noreferrer">Add the Messenger extension to Chrome</a>, then refresh.
+            </p>
+          )}
         </>
       )}
     </div>
   );
 }
 
-export default function ClientDrawer({ c, rf, outcomes, templates, sender, canFollow, canEdit, onToggle, onSave, onCopy, onCameBack, onStaff, onClose }) {
+export default function ClientDrawer({ c, rf, outcomes, templates, sender, canFollow, canEdit, canSend, sending, onToggle, onSave, onCopy, onSend, onCameBack, onStaff, onClose }) {
   const tel = (c.phone || '').replace(/[^\d+]/g, '');
   const prev = lastContact(rf.weeks, rf.follow, rf.week, c.key);
   const recent = rf.weeks.slice(0, 8).reverse();
@@ -222,7 +234,7 @@ export default function ClientDrawer({ c, rf, outcomes, templates, sender, canFo
           </p>
         </div>
 
-        <MessagePanel c={c} templates={templates} sender={sender} onCopy={(text, ch) => onCopy(text, ch && c, ch)} canFollow={canFollow} />
+        <MessagePanel c={c} templates={templates} sender={sender} onCopy={(text, ch) => onCopy(text, ch && c, ch)} canFollow={canFollow} canSend={canSend} sending={sending} onSend={onSend} />
 
         <div className="rf-sec">
           <h4 className="label">Membership</h4>

@@ -18,6 +18,7 @@ It works like KWC Hub: the website runs free on **GitHub Pages**, and all data i
   is saved to the **RF Weeks**, **RF Clients** and **RF Follow-ups** tabs of the Sheet (never to GitHub).
   Overview by membership, class type and time away; a searchable client list with Excel download; SMS / email / call ticks,
   outcomes and notes per client; copy-ready messages from templates; History of the newest 26 weeks.
+  **Send SMS** sends through Mindbody Messenger once the Chrome extension in [`extension/`](extension/README.md) is added.
   Admins can bring the weeks over from KWC Hub once (History → Move the report over from KWC Hub).
 - **Team** (admin): add people with a username and temporary password, and choose for each person:
   Overview shown or hidden; Pipeline and Members as view and edit, view only, or hidden;
