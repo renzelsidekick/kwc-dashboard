@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  body { width: 280px; margin: 0; padding: 16px; font: 14px/1.4 system-ui, sans-serif; color: #231f20; }
+  h1 { font-size: 16px; margin: 0 0 4px; color: #355499; }
+  p { margin: 0 0 12px; color: #555; }
+  label { display: block; font-weight: 600; margin-bottom: 10px; }
+  input, textarea { box-sizing: border-box; width: 100%; margin-top: 4px; padding: 8px; border: 1px solid #c9d2e3; border-radius: 8px; font: inherit; }
+  button { width: 100%; padding: 9px; border: 0; border-radius: 999px; background: #355499; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  #out { margin: 12px 0 0; }
+</style>
+<h1>KWC Messenger Link</h1>
+<p>Send one real test text. The number must belong to someone saved in Mindbody.</p>
+<form id="f">
+  <label>Mobile number <input id="phone" type="tel" required autocomplete="off" /></label>
+  <label>Message <textarea id="text" rows="3" required>Hi! This is a test from the KWC dashboard. No need to reply.</textarea></label>
+  <button id="go">Send test text</button>
+</form>
+<p id="out" role="status"></p>
+<script src="popup.js"></script>

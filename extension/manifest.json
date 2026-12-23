@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "KWC Messenger Link",
+  "version": "1.0.0",
+  "description": "Sends the SMS you click Send on in the KWC dashboard through Mindbody Messenger.",
+  "minimum_chrome_version": "110",
+  "permissions": ["storage"],
+  "host_permissions": ["https://messenger.mindbodyonline.com/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "KWC Messenger Link", "default_popup": "popup.html" },
+  "content_scripts": [
+    {
+      "matches": ["https://renzelsidekick.github.io/kwc-dashboard/*"],
+      "js": ["dashboard.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://messenger.mindbodyonline.com/*"],
+      "js": ["phone.js", "messenger.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
